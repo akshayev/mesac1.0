@@ -97,6 +97,17 @@ export function safeEmail(v) {
 }
 
 /**
+ * A link set in the settings tab (announcement_link): a full https:// address, or a path on this site such as
+ * /archive. "//host" and "/\host" are refused: browsers treat both as links to another site.
+ */
+export function siteLink(v) {
+  const s = String(v ?? "").trim();
+  if (/^\/(?![\/\\])[^\s]*$/.test(s)) return s;
+  const url = safeUrl(s);
+  return url.startsWith("https://") ? url : "";
+}
+
+/**
  * An email that is shown on the site or used in a mailto: link. Exactly one address: no whitespace, commas,
  * semicolons or second @ (safeEmail), and none of ? & # %, which would let a value add hidden fields
  * (bcc, cc, body) to the mailto link.
@@ -401,8 +412,8 @@ export function normalizeSettings(text) {
       note(`${key} "${value.slice(0, 60)}" is not an http(s) link; ignored`);
       continue;
     }
-    if (kind === "link" && !safeUrl(value) && !/^\/[^/]/.test(value)) {
-      note(`${key} "${value.slice(0, 60)}" must be an http(s) link or a /path; ignored`);
+    if (kind === "link" && !siteLink(value)) {
+      note(`${key} "${value.slice(0, 60)}" must be an https:// link or a /path; ignored`);
       continue;
     }
     values[key] = value;

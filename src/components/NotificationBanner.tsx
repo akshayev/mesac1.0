@@ -23,7 +23,8 @@ export function NotificationBanner({ config }: { config?: AnnouncementConfig }) 
     return null;
   }
 
-  const isInternal = config.href && config.href.startsWith("/") && !config.href.startsWith("//");
+  // A path on this site ("/archive"); "//host" and "/\host" would lead to another site.
+  const isInternal = Boolean(config.href && /^\/(?![/\\])/.test(config.href));
 
   const Content = (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-card via-card/95 to-secondary/80 border border-gold/30 p-3 sm:px-5 sm:py-3 shadow-md backdrop-blur-md transition-all hover:border-gold/60">
