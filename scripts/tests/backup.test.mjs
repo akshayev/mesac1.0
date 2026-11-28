@@ -7,7 +7,15 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkPassphrase, countRows, decryptArgs, encryptArgs, openssl } from "../lib/backup.mjs";
+import {
+  checkPassphrase,
+  countRows,
+  decryptArgs,
+  encryptArgs,
+  hmacLine,
+  hmacMatches,
+  openssl,
+} from "../lib/backup.mjs";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const PASS = "sample backup passphrase for tests only";
@@ -80,9 +88,11 @@ test("backup-d1 + decrypt-backup scripts: only the encrypted file remains, outpu
       GITHUB_STEP_SUMMARY: summary,
     });
     assert.equal(r.status, 0, r.stderr);
-    const files = readdirSync(out);
-    assert.equal(files.length, 1);
+    const files = readdirSync(out).sort();
+    assert.equal(files.length, 2, "the encrypted backup and its tamper check");
     assert.match(files[0], /^mesac-admin-[\d-]+\.sql\.gz\.enc$/);
+    assert.equal(files[1], `${files[0]}.hmac`);
+    assert.doesNotMatch(readFileSync(join(out, files[1]), "utf8"), /sample backup passphrase/);
     for (const t of [r.stdout, r.stderr, readFileSync(summary, "utf8")]) {
       assert.doesNotMatch(t, /SAMPLE|0000000042|sample backup passphrase/);
     }
@@ -139,7 +149,7 @@ test(
     for (const i of [backup, upload])
       assert.equal(steps[i].if, "steps.features.outputs.d1 == 'true'");
     assert.equal(steps[cleanup].if, "always()");
-    assert.equal(steps[upload].with.path, "backup/*.sql.gz.enc");
+    assert.equal(steps[upload].with.path.trim(), "backup/*.sql.gz.enc\nbackup/*.sql.gz.enc.hmac");
     assert.equal(steps[upload].with["retention-days"], 30);
     assert.equal(steps[upload].with["if-no-files-found"], "error");
     assert.match(steps[backup].env.BACKUP_PASSPHRASE, /secrets\.BACKUP_PASSPHRASE/);
@@ -170,6 +180,50 @@ test("check-features --d1-only: off without the secret, ignores other features",
     });
     assert.equal(readFileSync(out, "utf8"), "d1=true\n");
     assert.doesNotMatch(on.stdout, /3f2b8c1e/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tamper check: a changed backup, a wrong passphrase or a missing .hmac is refused before decrypting", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mesac-hmac-"));
+  try {
+    const input = join(dir, "export.sql");
+    writeFileSync(input, SQL);
+    const out = join(dir, "backup");
+    assert.equal(
+      node([join(REPO, "scripts/backup-d1.mjs"), "--input", input, "--out-dir", out], {
+        BACKUP_PASSPHRASE: PASS,
+      }).status,
+      0,
+    );
+    const enc = join(
+      out,
+      readdirSync(out).find((f) => f.endsWith(".enc")),
+    );
+    const line = readFileSync(`${enc}.hmac`, "utf8");
+    assert.equal(hmacMatches(enc, line, PASS), true);
+    assert.equal(hmacMatches(enc, line, "another passphrase of length"), false);
+    assert.equal(hmacMatches(enc, "garbage", PASS), false);
+
+    const decrypt = (...extra) =>
+      node([join(REPO, "scripts/decrypt-backup.mjs"), enc, ...extra], { BACKUP_PASSPHRASE: PASS });
+    assert.equal(decrypt("--verify-only").status, 0);
+    // Flip one byte in the middle of the encrypted file.
+    const bytes = readFileSync(enc);
+    bytes[Math.floor(bytes.length / 2)] ^= 0xff;
+    writeFileSync(enc, bytes);
+    const tampered = decrypt();
+    assert.equal(tampered.status, 1);
+    assert.match(tampered.stderr, /tamper check failed/);
+    assert.equal(
+      readdirSync(out).some((f) => f.endsWith(".sql")),
+      false,
+      "nothing decrypted",
+    );
+    rmSync(`${enc}.hmac`);
+    assert.match(decrypt().stderr, /\.hmac is missing/);
+    assert.equal(typeof hmacLine, "function");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -540,3 +540,34 @@ test("photos: 1-hour cache, served from the edge cache when present, purged when
     delete globalThis.caches;
   }
 });
+
+test("unexpected database errors are logged by class only, never their message", async () => {
+  const { env } = await site();
+  const lines = [];
+  const original = console.error;
+  console.error = (...a) => lines.push(a.map(String).join(" "));
+  try {
+    const realPrepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      if (sql.startsWith("SELECT * FROM team_members")) {
+        const e = new Error("D1_ERROR: SAMPLE secret row value in message");
+        e.name = "D1Error";
+        throw e;
+      }
+      return realPrepare(sql);
+    };
+    const token = await access.token({ email: "admin@example.com" });
+    const res = await handleServerRoute(
+      new Request(`${ORIGIN}/admin/api/content/team`, {
+        headers: { "cf-access-jwt-assertion": token },
+      }),
+      env,
+      deps,
+    );
+    assert.equal(res.status, 500);
+    assert.doesNotMatch(await res.text(), /secret row/);
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(lines, ["admin api error D1Error"]);
+});

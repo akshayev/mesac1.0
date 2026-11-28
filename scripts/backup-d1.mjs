@@ -3,7 +3,7 @@
 //   1. `wrangler d1 export` the whole database to SQL (needs D1_DATABASE_ID and the Cloudflare token/account)
 //   2. gzip it
 //   3. encrypt it with BACKUP_PASSPHRASE (openssl AES-256, PBKDF2; passphrase read from the environment)
-//   4. delete the plaintext files
+//   4. write <file>.hmac (tamper check) and delete the plaintext files
 // Prints only the encrypted file's size and the number of rows per table (no values).
 //
 //   --input <file.sql>   use an existing SQL file instead of exporting (tests, or re-encrypting a file)
@@ -14,7 +14,7 @@ import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSyn
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { checkPassphrase, countRows, encryptArgs, openssl } from "./lib/backup.mjs";
+import { checkPassphrase, countRows, encryptArgs, hmacLine, openssl } from "./lib/backup.mjs";
 import { d1Id, parseJsonc, renderBackupConfig } from "./lib/wrangler-config.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -76,6 +76,8 @@ try {
   writeFileSync(gzFile, gzipSync(sql), { mode: 0o600 });
   if (!openssl(encryptArgs(gzFile, encFile), passphrase))
     fail("encryption failed (is openssl installed?).");
+  // Tamper check stored next to the backup (scripts/decrypt-backup.mjs verifies it before decrypting).
+  writeFileSync(`${encFile}.hmac`, hmacLine(encFile, passphrase));
 
   const size = statSync(encFile).size;
   const lines = [

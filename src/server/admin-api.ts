@@ -21,7 +21,15 @@ import { deleteUnused, findUnused, MIN_AGE_MS } from "./media-cleanup.ts";
 import { refreshConfig, refreshPapers, type RefreshDeps } from "./refresh.ts";
 import * as db from "./db.ts";
 import type { AdminEnv, D1Database } from "./env.ts";
-import { csrfProblem, HttpError, json, notFound, readJson, readLimited } from "./http.ts";
+import {
+  csrfProblem,
+  errorCode,
+  HttpError,
+  json,
+  notFound,
+  readJson,
+  readLimited,
+} from "./http.ts";
 import { deletePhotoIfUnused, hasMedia, MAX_UPLOAD_BYTES, storeUpload } from "./media.ts";
 import { invalidatePublicCache } from "./public-data.ts";
 import {
@@ -75,7 +83,7 @@ export async function handleAdminApi(
     return (await route(request, env, user, method, parts, url, deps)) ?? notFound();
   } catch (err) {
     if (err instanceof HttpError) return json({ error: err.message }, err.status);
-    console.error("admin api", err);
+    console.error("admin api error", errorCode(err));
     return json({ error: "Something went wrong. Nothing was changed." }, 500);
   }
 }

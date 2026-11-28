@@ -95,3 +95,11 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
     throw new HttpError(400, "The request body is not valid JSON.");
   }
 }
+
+/** What gets logged about an unexpected error: its class and code only, never the message (it may hold data). */
+export function errorCode(err: unknown): string {
+  if (!err || typeof err !== "object") return typeof err;
+  const e = err as { name?: unknown; code?: unknown };
+  const name = typeof e.name === "string" ? e.name : "Error";
+  return typeof e.code === "string" || typeof e.code === "number" ? `${name}:${e.code}` : name;
+}

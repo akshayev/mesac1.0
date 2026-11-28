@@ -5,6 +5,7 @@
  */
 import { listPublic, readSettings, type PublicContent } from "./db.ts";
 import { hasDatabase, type AdminEnv } from "./env.ts";
+import { errorCode } from "./http.ts";
 import { SNAPSHOTS } from "./snapshots.ts";
 import type { SettingsValues } from "../types/site.ts";
 
@@ -46,7 +47,7 @@ export async function getPublicContent<K extends PublicKind>(
   } catch (err) {
     // A database hiccup: keep showing the last good data rather than an error (never the sample snapshot).
     if (hit) {
-      console.error(`public data: ${kind} read failed, serving cached copy`, err);
+      console.error(`public data: ${kind} read failed (${errorCode(err)}), serving cached copy`);
       return hit.value as PublicData[K];
     }
     throw err;
