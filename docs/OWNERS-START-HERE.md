@@ -233,7 +233,9 @@ belong to someone else. Approve is disabled until the box is ticked, and the con
 person at once, then **Approve**. Or **Reject**, which erases the details immediately. Entries waiting more than 30 days
 are deleted. Approval keeps a small consent record: when they agreed, to which wording, and who approved it.
 
-**Limits:** a few entries per visitor per day and at most 50 waiting. People then see "try again tomorrow".
+**Limits:** 3 entries per visitor per day (IPv6 visitors are counted per /64 network, which usually means one
+household or phone), 15 entries per hour across everyone, and at most 50 waiting. People then see "try again
+tomorrow". The dashboard shows a banner on every screen when the queue is nearly or completely full.
 
 **Removal requests** arrive by email (`/alumni/remove` explains how). Hide or delete the person within 48 hours.
 Erased details leave the live site and database at once, but may remain in database restore points (Time Travel)
@@ -272,11 +274,16 @@ mistake:
 
 Always restore into a **new** database first, so the current one stays untouched until you are sure.
 
-1. Actions → **Back up the admin database** → a green run → **Artifacts** → download and unzip. You get
-   `mesac-admin-<date>.sql.gz.enc`.
-2. On a computer with this repository: `read -s BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE` (type it; nothing
-   shows), then `node scripts/decrypt-backup.mjs mesac-admin-<date>.sql.gz.enc`. You get `mesac-admin-<date>.sql`.
-   (Without Node: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in <file>.sql.gz.enc -out <file>.sql.gz -pass env:BACKUP_PASSPHRASE`, then `gunzip <file>.sql.gz`.)
+1. Actions → **Back up the admin database** → a green run → **Artifacts** → download and unzip. You get two files:
+   `mesac-admin-<date>.sql.gz.enc` (the backup) and `mesac-admin-<date>.sql.gz.enc.hmac` (its tamper check). Keep
+   them together.
+2. On a computer with this repository, run `npm ci` once (it installs the pinned wrangler; nothing is downloaded
+   later). Then `read -s BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE` (type it; nothing shows), then
+   `node scripts/decrypt-backup.mjs mesac-admin-<date>.sql.gz.enc`. It first checks the `.hmac` file and refuses a
+   file that was changed (or a wrong passphrase), then writes `mesac-admin-<date>.sql`. (`--verify-only` only checks.
+   Without Node, run the check with `--verify-only` on another computer first, then
+   `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in <file>.sql.gz.enc -out <file>.sql.gz -pass env:BACKUP_PASSPHRASE`
+   and `gunzip <file>.sql.gz`.)
 3. `npx wrangler d1 create mesac-admin-restore` and note its Database ID.
 4. `npx wrangler d1 execute mesac-admin-restore --remote --file mesac-admin-<date>.sql`
 5. Check the counts match the backup run's summary, for example

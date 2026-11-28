@@ -109,7 +109,7 @@ the site key is public. Turnstile has a free plan.
 - **Backups** (`.github/workflows/backup.yml`, `scripts/backup-d1.mjs`): weekly and on demand, only when
   `D1_DATABASE_ID` is set. `wrangler d1 export` → gzip → `openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256`
   with the passphrase read from `BACKUP_PASSPHRASE` in the environment (never on a command line) → private artifact,
-  30 days. The plaintext files are deleted in the same step; the log shows only size and rows per table.
+  30 days, with an HMAC tamper check next to it. The plaintext files are deleted in the same step; the log shows only size and rows per table.
   CBC has no built-in tamper detection; the artifact is private to the repository's readers and only an owner restores
   it. Restore with `scripts/decrypt-backup.mjs` into a new database first. R2 photos are not included.
 - **Refresh papers now** (`src/server/refresh.ts`): `POST /admin/api/refresh-papers` (editor or admin) calls GitHub's
@@ -122,6 +122,34 @@ the site key is public. Turnstile has a free plan.
   considers only names the upload code creates, keeps anything referenced by team, achievements, placements, alumni or
   a pending submission, and anything younger than 24 hours; deletes at most 1000 per run after confirmation. The
   activity log records counts only.
+
+## Hardening after the security review
+
+- **Content-Security-Policy** (one definition: `scripts/lib/csp.mjs`): `script-src 'self'` plus Turnstile, the
+  SHA-256 hash of the one inline theme script (`src/lib/theme-script.ts`, hashed at build time by `scripts/csp.mjs`
+  into `src/data/generated/csp.json`; a test fails if it is stale) and a **per-request nonce**. TanStack Start writes
+  its own inline hydration scripts; `src/server.ts` creates a nonce for every page, passes it to the router in an
+  internal header it always overwrites (`x-mesac-csp-nonce`), and the router hands it to TanStack
+  (`router.options.ssr.nonce`). `frame-src` allows Drive previews, the Google Map and Turnstile;
+  `frame-ancestors 'self'`, `object-src 'none'`, `base-uri`/`form-action 'self'`. Static files get the same policy
+  (without a nonce) from `public/_headers`. HSTS (`max-age=15552000`) is sent on https only.
+  Emergency switch: the GitHub variable `CSP_MODE=off` removes the CSP header from pages.
+- **Alumni form:** approval requires the reviewer to confirm the details with the person (`verified_by_reviewer`
+  in the consent log, migration 0003). Per-visitor limit by IPv4 address or IPv6 /64; 15 per hour overall; 50
+  waiting. Expired and rejected entries are purged on every stored submission, on the queue screen and on `/me`.
+  Turnstile tokens must carry action `alumni-join` and come from this site's hostname (dev builds skip the hostname
+  check for Cloudflare's test keys).
+- **Access keys:** a failed key fetch is remembered for 30 s (requests are refused, nothing is refetched).
+- **Admins:** the last-admin guard is part of the UPDATE/DELETE statement itself, so concurrent changes cannot
+  remove the last active admin.
+- **Photos:** `Cache-Control: public, max-age=3600`, served from the Worker's edge cache (`caches.default`) and
+  purged there when a photo is deleted or replaced. The purge only reaches the data center that handles the delete;
+  elsewhere a deleted photo can be served for up to an hour.
+- **Backups:** an HMAC-SHA256 tamper check (`.hmac`, key from the passphrase with its own PBKDF2 salt) is written
+  next to each encrypted backup and verified by `scripts/decrypt-backup.mjs` before decrypting.
+- **Supply chain:** GitHub Actions are pinned to commit SHAs; wrangler 4.166.0 is a devDependency, called with
+  `npx --no-install`, so nothing is downloaded while tokens are in the environment.
+- **Logs:** unexpected errors are logged by class or code only.
 
 ## When the database has a problem
 

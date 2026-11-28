@@ -376,5 +376,6 @@ dashboard's **Submissions** screen). The database is backed up weekly, encrypted
   [docs/OWNERS-START-HERE.md](docs/OWNERS-START-HERE.md) Parts B–E.
 - **How it works and why it is safe:** [docs/ADMIN-ARCHITECTURE.md](docs/ADMIN-ARCHITECTURE.md).
 - **Once it is on, edit in the dashboard, not the Sheet:** public pages read the database.
-- Alumni: nobody is shown without consent (the consent box, or the form's consent wording). Removal requests:
+- Alumni: nobody is shown without consent (the consent box, or the form's consent wording), and form entries are
+  approved only after the reviewer confirms them with the person. Removal requests:
   `/alumni/remove` explains how (by email); act within 48 hours.
