@@ -295,3 +295,62 @@ test("alumni: a rejected linkedin link keeps the person and reports the row only
     },
   ]);
 });
+
+test("contact emails: exactly one plain address, nothing that changes a mailto link", async () => {
+  const { contactEmail } = await import("../lib/sheet.mjs");
+  for (const bad of [
+    "a@b.com?bcc=x@y.z",
+    "a@b.com&cc=x@y.z",
+    "a@b.com#x",
+    "a%40b@c.com",
+    "a@b.com, c@d.com",
+    "a@b.com;c@d.com",
+    "a @b.com",
+    "a@b@c.com",
+    "",
+  ])
+    assert.equal(contactEmail(bad), "", bad);
+  assert.equal(contactEmail(" office@example.com "), "office@example.com");
+  const team = normalizeTeam("name,email_public\nA,a@b.com?bcc=x@y.z\nB,b@example.com\n");
+  assert.deepEqual(
+    team.items.map((p) => p.email),
+    ["", "b@example.com"],
+  );
+  const settings = normalizeSettings("key,value\ncontact_email,a@b.com?bcc=x@y.z\n");
+  assert.equal("contact_email" in settings.items, false);
+  assert.ok(settings.issues.some((i) => /contact_email/.test(i.message)));
+});
+
+test("settings links: https:// or a /path on this site; nothing that leaves the site by accident", async () => {
+  const { siteLink } = await import("../lib/sheet.mjs");
+  for (const bad of [
+    "/\\evil.example",
+    "//evil.example",
+    "/\\/evil.example",
+    "http://example.org/x",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "evil.example",
+    "/has space",
+    "",
+  ])
+    assert.equal(siteLink(bad), "", bad);
+  assert.equal(siteLink("/archive"), "/archive");
+  assert.equal(siteLink("/"), "/");
+  assert.equal(siteLink("https://example.org/news"), "https://example.org/news");
+  const s = normalizeSettings("key,value\nannouncement_link,/\\evil.example\nfooter_text,ok\n");
+  assert.equal("announcement_link" in s.items, false);
+  assert.ok(
+    s.issues.some((i) =>
+      /announcement_link .* must be an https:\/\/ link or a \/path/.test(i.message),
+    ),
+  );
+  assert.equal(
+    normalizeSettings("key,value\nannouncement_link,//evil.example\n").items.announcement_link,
+    undefined,
+  );
+  assert.equal(
+    normalizeSettings("key,value\nannouncement_link,/archive\n").items.announcement_link,
+    "/archive",
+  );
+});

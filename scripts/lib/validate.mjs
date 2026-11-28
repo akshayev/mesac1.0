@@ -106,6 +106,17 @@ export function strictEmail(v) {
   return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(s) ? s : "";
 }
 
+/**
+ * A link set in the settings (announcement_link): a full https:// address, or a path on this site such as
+ * /archive. "//host" and "/\host" are refused: browsers treat both as links to another site.
+ */
+export function siteLink(v) {
+  const s = String(v ?? "").trim();
+  if (/^\/(?![\/\\])[^\s]*$/.test(s)) return s;
+  const url = safeUrl(s);
+  return url.startsWith("https://") ? url : "";
+}
+
 /** An email that is safe inside a mailto: link: ? & # % would let a value add hidden fields (bcc, body). */
 export function contactEmail(v) {
   return /[?&#%]/.test(String(v ?? "")) ? "" : safeEmail(v);
@@ -221,10 +232,9 @@ export const SETTING_KEYS = {
 export function settingProblem(key, value) {
   const kind = SETTING_KEYS[key];
   if (!kind) return "is not a known setting";
-  if (kind === "email" && !safeEmail(value)) return "is not an email";
+  if (kind === "email" && !contactEmail(value)) return "is not an email";
   if (kind === "url" && !safeUrl(value)) return "is not an http(s) link";
-  if (kind === "link" && !safeUrl(value) && !/^\/[^/]/.test(value))
-    return "must be an http(s) link or a /path";
+  if (kind === "link" && !siteLink(value)) return "must be an https:// link or a /path";
   return "";
 }
 

@@ -21,3 +21,4 @@ export declare const SETTING_KEYS: Record<string, "text" | "email" | "url" | "li
 export declare function settingProblem(key: string, value: string): string;
 export declare function normalizeTeamDomain(raw: unknown): string;
 export declare function accessAud(raw: unknown): string;
+export declare function siteLink(v: unknown): string;

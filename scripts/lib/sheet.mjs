@@ -94,7 +94,7 @@ function cleanLink(row, field, note) {
 
 export function normalizeTeam(text) {
   const { items, issues } = normalizeRows(text, "team", "name", (row, note) => {
-    const email = safeEmail(row.email_public);
+    const email = contactEmail(row.email_public);
     if (row.email_public && !email) {
       note(`email_public "${row.email_public.slice(0, 60)}" is not an email; ignored`);
     }
