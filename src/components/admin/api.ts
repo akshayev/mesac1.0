@@ -16,6 +16,8 @@ export interface Me {
   uploads: boolean;
   /** The public alumni form is switched on. */
   submissions: boolean;
+  /** Waiting public-form entries (the form refuses new ones at the cap). */
+  submissionQueue: { pending: number; cap: number } | null;
   /** "Refresh papers now": on when the Worker has the GitHub token; otherwise a link to GitHub Actions. */
   refresh: { enabled: boolean; actionsUrl: string | null };
 }

@@ -88,12 +88,36 @@ export function AdminApp() {
           </div>
         ) : me ? (
           <MeContext.Provider value={me}>
+            <QueueBanner me={me} />
             <Outlet />
           </MeContext.Provider>
         ) : (
           <p className="text-sm text-muted-foreground">Loading…</p>
         )}
       </main>
+    </div>
+  );
+}
+
+/** Shown on every screen when the public form's waiting queue is nearly or completely full. */
+function QueueBanner({ me }: { me: Me }) {
+  const q = me.submissionQueue;
+  if (!q || q.pending < Math.ceil(q.cap * 0.8)) return null;
+  const full = q.pending >= q.cap;
+  return (
+    <div className="mb-4">
+      <Notice tone={full ? "error" : "warn"}>
+        {full
+          ? `The alumni form queue is full (${q.pending} of ${q.cap}): new entries are refused until you review some. `
+          : `The alumni form queue is nearly full (${q.pending} of ${q.cap}). `}
+        <Link
+          to="/admin/$section"
+          params={{ section: "submissions" }}
+          className="font-semibold underline"
+        >
+          Review submissions
+        </Link>
+      </Notice>
     </div>
   );
 }

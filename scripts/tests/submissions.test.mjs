@@ -7,7 +7,7 @@ import { AUD, makeAccess } from "./access-jwt.mjs";
 import { handleServerRoute } from "../../src/server/routes.ts";
 import { createAdmin } from "../../src/server/db.ts";
 import { getPublicContent, invalidatePublicCache } from "../../src/server/public-data.ts";
-import { hashIp, submissionConfig, verifyTurnstile } from "../../src/server/submissions.ts";
+import { hashIp, ipKey, submissionConfig, verifyTurnstile } from "../../src/server/submissions.ts";
 import { CONSENT_TEXT_VERSION } from "../../src/shared/consent.ts";
 
 const ORIGIN = "https://mesac.example.org";
@@ -185,7 +185,7 @@ test("a valid submission is stored as pending, normalised, with a hashed IP and 
   assert.equal(row.photo, "");
   assert.equal(row.consent_text_version, CONSENT_TEXT_VERSION);
   assert.equal(row.consent_at, "2026-12-01T10:00:00.000Z");
-  assert.equal(row.ip_hash, await hashIp(SALT, "203.0.113.7"));
+  assert.equal(row.ip_hash, await hashIp(SALT, ipKey("203.0.113.7")));
   assert.doesNotMatch(row.ip_hash, /203\.0/);
   assert.deepEqual(s.ts.state.calls, [{ secret: SECRET, response: "sample-token" }]);
   // Never public before approval.
@@ -504,4 +504,55 @@ test("expired and rejected entries are purged on every stored submission and on 
     .run("e".repeat(32), old, old);
   await u.submit({ website: "spam" });
   assert.equal(u.rows().length, 1);
+});
+
+test("per-visitor key: full IPv4, the /64 of IPv6, IPv4-mapped as IPv4", () => {
+  assert.equal(ipKey("203.0.113.7"), "203.0.113.7");
+  assert.equal(ipKey("2001:db8:aa:bb:1:2:3:4"), "2001:db8:aa:bb::/64");
+  assert.equal(ipKey("2001:0DB8:00AA:00BB:ffff::1"), "2001:db8:aa:bb::/64");
+  assert.equal(ipKey("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(ipKey("[2001:db8:aa:bb::9]"), "2001:db8:aa:bb::/64");
+  assert.equal(ipKey("::ffff:198.51.100.4"), "198.51.100.4");
+  assert.equal(ipKey("::1"), "0:0:0:0::/64");
+  for (const bad of ["", "unknown", "1.2.3.400", "2001:db8:::1", "1:2:3:4:5:6:7:8:9", "x::1"])
+    assert.equal(ipKey(bad), "unknown", bad);
+});
+
+test("rate limits: addresses in one IPv6 /64 share the daily limit; 15 per hour across everyone", async () => {
+  const s = await site();
+  for (const ip of ["2001:db8:aa:bb::1", "2001:db8:aa:bb::2", "2001:db8:aa:bb:ffff::3"])
+    assert.equal((await s.submit({ name: `SAMPLE ${ip}` }, { ip })).status, 200, ip);
+  assert.equal(
+    (await s.submit({ name: "SAMPLE 4" }, { ip: "2001:db8:aa:bb::4" })).status,
+    429,
+    "same /64",
+  );
+  assert.equal(
+    (await s.submit({ name: "SAMPLE other64" }, { ip: "2001:db8:aa:cc::1" })).status,
+    200,
+  );
+
+  const h = await site();
+  for (let i = 0; i < 15; i++)
+    assert.equal(
+      (await h.submit({ name: `SAMPLE H${i}` }, { ip: `192.0.2.${i + 1}` })).status,
+      200,
+      `#${i + 1}`,
+    );
+  const sixteenth = await h.submit({ name: "SAMPLE H15" }, { ip: "192.0.2.200" });
+  assert.equal(sixteenth.status, 429);
+  assert.doesNotMatch(sixteenth.data.error, /15|hour|limit/i);
+  h.clock.now += 61 * 60 * 1000;
+  assert.equal(
+    (await h.submit({ name: "SAMPLE later" }, { ip: "192.0.2.201" })).status,
+    200,
+    "an hour later",
+  );
+});
+
+test("/me reports how full the waiting queue is (for the dashboard banner)", async () => {
+  const s = await site();
+  assert.deepEqual((await s.admin("GET", "/me")).data.submissionQueue, { pending: 0, cap: 50 });
+  await s.submit();
+  assert.deepEqual((await s.admin("GET", "/me")).data.submissionQueue, { pending: 1, cap: 50 });
 });

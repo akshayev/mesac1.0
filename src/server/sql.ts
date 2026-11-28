@@ -155,6 +155,7 @@ export const SUBMISSION_SQL = {
     "INSERT INTO alumni_submissions (id, created_at, status, name, batch, department, current_role, company, location, linkedin, email, phone, help_with, consent_text_version, consent_at, ip_hash) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   countByIpSince:
     "SELECT COUNT(*) AS n FROM alumni_submissions WHERE ip_hash = ? AND created_at > ?",
+  countSince: "SELECT COUNT(*) AS n FROM alumni_submissions WHERE created_at > ?",
   countPendingSince:
     "SELECT COUNT(*) AS n FROM alumni_submissions WHERE status = 'pending' AND created_at > ?",
   purge:

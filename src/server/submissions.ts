@@ -19,6 +19,8 @@ import { validateContent, type FieldErrors, type Values } from "./validate.ts";
 export const SUBMISSION_BODY_LIMIT = 8 * 1024;
 export const MAX_PER_IP_PER_DAY = 3;
 export const MAX_PENDING = 50;
+/** Across all visitors: at most this many stored submissions per hour (slows a flood that rotates addresses). */
+export const MAX_PER_HOUR = 15;
 export const PENDING_DAYS = 30;
 export const FORM_HEADER = "x-mesac-form";
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -95,6 +97,61 @@ export async function verifyTurnstile(
 }
 
 /** SHA-256(salt | IP) as hex. Used only to count submissions per day; never shown or logged. */
+/** "1.2.3.4" -> its 4 bytes; anything else -> null. */
+function ipv4(s: string): number[] | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (!m) return null;
+  const b = m.slice(1).map(Number);
+  return b.every((n) => n <= 255) ? b : null;
+}
+
+/** An IPv6 address as 8 16-bit groups ("::" expanded, a trailing dotted IPv4 allowed), or null. */
+function ipv6Groups(raw: string): number[] | null {
+  let s = raw.toLowerCase();
+  if (s.startsWith("[") && s.endsWith("]")) s = s.slice(1, -1);
+  s = s.replace(/%.*$/, ""); // zone id
+  if (!/^[0-9a-f:.]+$/.test(s) || !s.includes(":")) return null;
+  const tail = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s);
+  let tailGroups: number[] = [];
+  if (tail) {
+    const b = ipv4(tail[1]);
+    if (!b) return null;
+    tailGroups = [(b[0] << 8) | b[1], (b[2] << 8) | b[3]];
+    s = s.slice(0, -tail[1].length) + "0:0";
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const part = (h: string) => (h === "" ? [] : h.split(":"));
+  const left = part(halves[0]);
+  const right = halves.length === 2 ? part(halves[1]) : [];
+  const missing = 8 - left.length - right.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...left, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...right];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  const nums = groups.map((g) => parseInt(g, 16));
+  if (tail) nums.splice(6, 2, ...tailGroups);
+  return nums;
+}
+
+/**
+ * What the per-visitor limit counts: the full IPv4 address, or the /64 network of an IPv6 address (one
+ * household or phone usually gets a whole /64, so counting single IPv6 addresses would be easy to dodge).
+ * IPv4-mapped IPv6 (::ffff:1.2.3.4) counts as the IPv4 address.
+ */
+export function ipKey(raw: string): string {
+  const s = String(raw ?? "").trim();
+  const v4 = ipv4(s);
+  if (v4) return v4.join(".");
+  const g = ipv6Groups(s);
+  if (!g) return "unknown";
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff)
+    return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join(".");
+  return `${g
+    .slice(0, 4)
+    .map((x) => x.toString(16))
+    .join(":")}::/64`;
+}
+
 export async function hashIp(salt: string, ip: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${ip}`));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -170,15 +227,22 @@ export async function handlePublicSubmission(
   const since = new Date(now - DAY_MS).toISOString();
   const ipHash = await hashIp(
     setting(env, "SUBMISSION_SALT"),
-    request.headers.get("cf-connecting-ip") ?? "unknown",
+    ipKey(request.headers.get("cf-connecting-ip") ?? ""),
   );
-  const [byIp, pending] = await Promise.all([
+  const [byIp, pending, lastHour] = await Promise.all([
     env.DB.prepare(SUBMISSION_SQL.countByIpSince).bind(ipHash, since).first<{ n: number }>(),
     env.DB.prepare(SUBMISSION_SQL.countPendingSince)
       .bind(new Date(now - PENDING_DAYS * DAY_MS).toISOString())
       .first<{ n: number }>(),
+    env.DB.prepare(SUBMISSION_SQL.countSince)
+      .bind(new Date(now - 60 * 60 * 1000).toISOString())
+      .first<{ n: number }>(),
   ]);
-  if (Number(byIp?.n ?? 0) >= MAX_PER_IP_PER_DAY || Number(pending?.n ?? 0) >= MAX_PENDING)
+  if (
+    Number(byIp?.n ?? 0) >= MAX_PER_IP_PER_DAY ||
+    Number(pending?.n ?? 0) >= MAX_PENDING ||
+    Number(lastHour?.n ?? 0) >= MAX_PER_HOUR
+  )
     return json({ error: TRY_LATER }, 429);
 
   const human = await verifyTurnstile(setting(env, "TURNSTILE_SECRET_KEY"), body.token, deps);
@@ -368,4 +432,13 @@ export async function rejectSubmission(
   if (!(await getPending(db, id))) return { ok: false, status: 404, errors: { _: "Not found." } };
   await db.prepare(SUBMISSION_SQL.strip).bind("rejected", actor, nowIso(), null, 0, id).run();
   return { ok: true };
+}
+
+/** For the dashboard banner: how full the waiting queue is (entries from the last 30 days). */
+export async function queueStatus(db: D1Database, now = Date.now()) {
+  const row = await db
+    .prepare(SUBMISSION_SQL.countPendingSince)
+    .bind(new Date(now - PENDING_DAYS * DAY_MS).toISOString())
+    .first<{ n: number }>();
+  return { pending: Number(row?.n ?? 0), cap: MAX_PENDING };
 }

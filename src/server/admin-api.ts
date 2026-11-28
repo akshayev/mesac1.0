@@ -28,6 +28,7 @@ import {
   approveSubmission,
   listSubmissions,
   purgeSubmissions,
+  queueStatus,
   rejectSubmission,
   submissionsEnabled,
   updateSubmission,
@@ -93,12 +94,15 @@ async function route(
     db.writeAudit(env.DB, { actor: user.email, ...entry });
 
   if (section === "me" && !a && method === "GET") {
-    if (submissionsEnabled(env)) await purgeSubmissions(env.DB, deps.nowMs?.() ?? Date.now());
+    const now = deps.nowMs?.() ?? Date.now();
+    const formOn = submissionsEnabled(env);
+    if (formOn) await purgeSubmissions(env.DB, now);
     return json({
       email: user.email,
       role: user.role,
       uploads: hasMedia(env),
-      submissions: submissionsEnabled(env),
+      submissions: formOn,
+      submissionQueue: formOn ? await queueStatus(env.DB, now) : null,
       refresh: refreshConfig(env),
     });
   }
