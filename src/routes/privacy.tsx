@@ -22,15 +22,15 @@ export function PrivacyPage() {
   const items: Array<{ title: string; body: string }> = [
     {
       title: "What we collect",
-      body: "Nothing from ordinary visitors: no accounts, no analytics or advertising scripts. The only form is the optional Alumni Connect form.",
+      body: "Nothing from ordinary visitors: no accounts, analytics or advertising. The only form is the optional Alumni Connect form.",
     },
     {
       title: "Alumni details",
-      body: `Alumni appear only with their written consent, given to the committee or on the Alumni Connect form (when open), where they tick: “${CONSENT_TEXT}” We record which wording and when. A form entry stays private until a committee member approves it; rejected entries are erased at once, unreviewed ones after 30 days. Against spam the form uses Cloudflare Turnstile and keeps a salted hash of your IP address until review.`,
+      body: `Alumni appear only with their written consent, given to the committee or on the Alumni Connect form (when open), where they tick: “${CONSENT_TEXT}” We record which wording and when. A form entry stays private until a committee member confirms it with you and approves it; rejected entries are erased, unreviewed ones after 30 days. The form uses Cloudflare Turnstile against spam and keeps a salted hash of your network address until review.`,
     },
     {
       title: "Removal",
-      body: `To be removed or corrected, see /alumni/remove or email ${contactEmail}. We act within 48 hours.`,
+      body: `To be removed or corrected, see /alumni/remove or email ${contactEmail}. We act within 48 hours. Erased details leave the live site and database at once, but may remain in database restore points for up to 7 days and in encrypted backups for up to 30 days.`,
     },
     {
       title: "Committee sign-in",
@@ -38,11 +38,11 @@ export function PrivacyPage() {
     },
     {
       title: "Hosting and Google",
-      body: "Cloudflare serves the site and keeps standard logs (IP address, page, time). Papers open in Google Drive's viewer, and the contact page embeds a Google Map; Google's privacy policy applies to those.",
+      body: "Cloudflare serves the site and keeps standard logs (IP address, page, time). Papers open in Google Drive's viewer and the contact page embeds a Google Map, under Google's privacy policy.",
     },
     {
       title: "On your device",
-      body: "Your browser may keep a theme preference. The GPA calculator runs only in your browser.",
+      body: "Your browser may keep a theme preference; the GPA calculator runs only in your browser.",
     },
     {
       title: "Contact",

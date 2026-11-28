@@ -103,3 +103,25 @@ test("the other guides point to OWNERS-START-HERE", () => {
   ])
     assert.ok(START.includes(part), part);
 });
+
+test("the privacy page stays under 300 words and states the retention periods", async () => {
+  const src = read("src/routes/privacy.tsx");
+  const { CONSENT_TEXT } = await import("../../src/shared/consent.ts");
+  const bodies = [...src.matchAll(/(?:title|body):\s*(["'`])((?:\\.|(?!\1).)*)\1/gs)].map(
+    (m) => m[2],
+  );
+  const chrome = [
+    "What this website does, and does not, collect.",
+    "Website Information",
+    "Privacy",
+    "Questions? Email x@y.z.",
+  ];
+  const text = [...bodies, ...chrome]
+    .join(" ")
+    .replace("${CONSENT_TEXT}", CONSENT_TEXT)
+    .replace(/\$\{[^}]+\}/g, "x");
+  const words = text.split(/\s+/).filter(Boolean).length;
+  assert.ok(words < 300, `${words} words`);
+  assert.match(text, /restore points for up to 7 days/);
+  assert.match(text, /encrypted backups for up to 30 days/);
+});

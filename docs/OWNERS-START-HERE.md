@@ -236,6 +236,8 @@ are deleted. Approval keeps a small consent record: when they agreed, to which w
 **Limits:** a few entries per visitor per day and at most 50 waiting. People then see "try again tomorrow".
 
 **Removal requests** arrive by email (`/alumni/remove` explains how). Hide or delete the person within 48 hours.
+Erased details leave the live site and database at once, but may remain in database restore points (Time Travel)
+for up to 7 days and in encrypted backups for up to 30 days; the privacy page says so.
 
 **Switching off:** delete the `TURNSTILE_SITE_KEY` variable and run the workflow; `/alumni/join` becomes "page not
 found". To remove the Worker's copies of the secrets: Workers & Pages → `mesac-cusat` → Settings → Variables and Secrets.
