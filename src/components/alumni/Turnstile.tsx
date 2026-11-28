@@ -58,6 +58,8 @@ export function Turnstile({
     if (!api || !box.current || widget.current) return;
     widget.current = api.render(box.current, {
       sitekey: siteKey,
+      // The server checks this comes back (src/server/submissions.ts TURNSTILE_ACTION).
+      action: "alumni-join",
       theme: "dark",
       callback: (t: string) => tokenRef.current(t),
       "expired-callback": () => tokenRef.current(""),

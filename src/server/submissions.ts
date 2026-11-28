@@ -72,11 +72,30 @@ function validateFields(def: EntityDef, body: Record<string, unknown>, existing?
   return { values, errors };
 }
 
-/** Turnstile check. Fail-closed: no token, an HTTP error, a timeout or anything but success:true is "no". */
+/** The widget's action name (Turnstile.tsx renders it; the server requires it back). */
+export const TURNSTILE_ACTION = "alumni-join";
+
+export interface TurnstileCheck {
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+  /** Hostnames the token may come from (the request's host and the SITE_URL host). */
+  hostnames?: string[];
+  /**
+   * Local development builds only: Cloudflare's test keys answer with hostname "example.com" and no action,
+   * so the hostname check is skipped and a missing action is accepted when Cloudflare marks the result as a
+   * test-key result. Always false in production builds.
+   */
+  devBuild?: boolean;
+}
+
+/**
+ * Turnstile check. Fail-closed: no token, an HTTP error, a timeout, anything but success:true, the wrong
+ * action, or a token issued for another hostname is "no".
+ */
 export async function verifyTurnstile(
   secret: string,
   token: unknown,
-  { fetchFn = fetch, timeoutMs = 5000 }: { fetchFn?: typeof fetch; timeoutMs?: number } = {},
+  { fetchFn = fetch, timeoutMs = 5000, hostnames = [], devBuild = false }: TurnstileCheck = {},
 ): Promise<boolean> {
   if (typeof token !== "string" || token === "" || token.length > 2048) return false;
   try {
@@ -89,10 +108,29 @@ export async function verifyTurnstile(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return false;
-    const data = (await res.json()) as { success?: unknown };
-    return data?.success === true;
+    const data = (await res.json()) as {
+      success?: unknown;
+      action?: unknown;
+      hostname?: unknown;
+      metadata?: { result_with_testing_key?: unknown };
+    };
+    if (data?.success !== true) return false;
+    const testKeyResult = devBuild && data.metadata?.result_with_testing_key === true;
+    if (data.action !== TURNSTILE_ACTION && !(testKeyResult && data.action === undefined))
+      return false;
+    if (devBuild) return true;
+    return typeof data.hostname === "string" && hostnames.includes(data.hostname.toLowerCase());
   } catch {
     return false;
+  }
+}
+
+/** SITE_URL's hostname, fixed at build time ("" in tests or when unset). */
+function siteUrlHost(): string {
+  try {
+    return new URL(String(import.meta.env.SITE_URL)).hostname.toLowerCase();
+  } catch {
+    return "";
   }
 }
 
@@ -165,6 +203,8 @@ export interface SubmitDeps {
   fetchFn?: typeof fetch;
   /** Clock for tests (milliseconds). */
   nowMs?: () => number;
+  /** Tests: the SITE_URL hostname (normally fixed at build time). */
+  siteHost?: string;
   timeoutMs?: number;
 }
 
@@ -245,7 +285,15 @@ export async function handlePublicSubmission(
   )
     return json({ error: TRY_LATER }, 429);
 
-  const human = await verifyTurnstile(setting(env, "TURNSTILE_SECRET_KEY"), body.token, deps);
+  const human = await verifyTurnstile(setting(env, "TURNSTILE_SECRET_KEY"), body.token, {
+    fetchFn: deps.fetchFn,
+    timeoutMs: deps.timeoutMs,
+    hostnames: [new URL(request.url).hostname.toLowerCase(), deps.siteHost ?? siteUrlHost()].filter(
+      Boolean,
+    ),
+    // Removed in production builds (the flag is the literal false there).
+    devBuild: __MESAC_DEV_ADMIN__ ? true : false,
+  });
   if (!human) return json({ error: CHECK_FAILED }, 400);
 
   const v = checked.values;

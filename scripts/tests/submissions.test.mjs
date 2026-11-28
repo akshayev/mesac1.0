@@ -63,7 +63,19 @@ function turnstile(mode = "pass") {
       return new Promise((_, reject) =>
         init.signal.addEventListener("abort", () => reject(init.signal.reason)),
       );
-    return Response.json({ success: state.mode === "pass", "error-codes": [] });
+    const answers = {
+      pass: { success: true, action: "alumni-join", hostname: "mesac.example.org" },
+      wrongAction: { success: true, action: "other-form", hostname: "mesac.example.org" },
+      noAction: { success: true, hostname: "mesac.example.org" },
+      wrongHost: { success: true, action: "alumni-join", hostname: "evil.example" },
+      siteHost: { success: true, action: "alumni-join", hostname: "www.mesac.example.org" },
+      testKey: {
+        success: true,
+        hostname: "example.com",
+        metadata: { result_with_testing_key: true },
+      },
+    };
+    return Response.json({ "error-codes": [], ...(answers[state.mode] ?? { success: false }) });
   };
   return { state, fetchFn };
 }
@@ -142,7 +154,7 @@ async function site({ env: extra = {}, mode = "pass" } = {}) {
       .prepare(sql)
       .all()
       .map((r) => ({ ...r }));
-  return { env, DB, ts, clock, submit, admin, rows };
+  return { env, DB, ts, clock, deps, submit, admin, rows };
 }
 
 test("switched off unless the database, both Turnstile keys and a long salt are all present", async () => {
@@ -555,4 +567,35 @@ test("/me reports how full the waiting queue is (for the dashboard banner)", asy
   assert.deepEqual((await s.admin("GET", "/me")).data.submissionQueue, { pending: 0, cap: 50 });
   await s.submit();
   assert.deepEqual((await s.admin("GET", "/me")).data.submissionQueue, { pending: 1, cap: 50 });
+});
+
+test("Turnstile: the action must be alumni-join and the token must come from this site's hostname", async () => {
+  for (const mode of ["wrongAction", "noAction", "wrongHost", "testKey"]) {
+    const s = await site({ mode });
+    assert.equal((await s.submit()).status, 400, mode);
+    assert.equal(s.rows().length, 0, mode);
+  }
+  const ok = await site({ mode: "pass" });
+  assert.equal((await ok.submit()).status, 200, "request host");
+  const viaSiteUrl = await site({ mode: "siteHost" });
+  viaSiteUrl.deps.siteHost = "www.mesac.example.org";
+  assert.equal((await viaSiteUrl.submit()).status, 200, "the SITE_URL host is accepted too");
+});
+
+test("Turnstile in a local development build: Cloudflare's test keys are accepted (hostname check skipped)", async () => {
+  try {
+    globalThis.__MESAC_DEV_ADMIN__ = true;
+    const test = await site({ mode: "testKey" });
+    assert.equal((await test.submit()).status, 200, "test-key result");
+    const wrong = await site({ mode: "wrongAction" });
+    assert.equal((await wrong.submit()).status, 400, "a wrong action is still refused");
+    const noMarker = await site({ mode: "noAction" });
+    assert.equal(
+      (await noMarker.submit()).status,
+      400,
+      "a missing action needs the test-key marker",
+    );
+  } finally {
+    globalThis.__MESAC_DEV_ADMIN__ = false;
+  }
 });
