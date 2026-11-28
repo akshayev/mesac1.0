@@ -1,14 +1,20 @@
 // The admin database: migrations, the repository (src/server/db.ts) and the alumni consent rule.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { D1Shim, migratedDb, migrationFiles } from "./d1-shim.mjs";
+import { D1Shim, applyMigrations, migratedDb, migrationFiles } from "./d1-shim.mjs";
 import * as db from "../../src/server/db.ts";
 
 const ACTOR = "editor@example.com";
 
-test("migrations apply cleanly, twice, and create every table", () => {
+test("migrations apply cleanly, once each like wrangler; a second run is a no-op", () => {
   const d = new D1Shim();
-  for (let i = 0; i < 2; i++) for (const m of migrationFiles()) d.exec(m.sql);
+  assert.deepEqual(
+    applyMigrations(d),
+    migrationFiles().map((m) => m.name),
+  );
+  assert.deepEqual(applyMigrations(d), []);
+  // Files that can be re-run on their own (IF NOT EXISTS) still are; 0003 adds a column and relies on tracking.
+  for (const m of migrationFiles()) if (!/ALTER TABLE/i.test(m.sql)) d.exec(m.sql);
   const tables = d.sqlite
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
     .all()

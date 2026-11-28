@@ -73,10 +73,36 @@ export function migrationFiles() {
     .map((f) => ({ name: f, sql: readFileSync(MIGRATIONS + f, "utf8") }));
 }
 
+/**
+ * Applies migrations the way `wrangler d1 migrations apply` does: each file once, recorded in d1_migrations,
+ * so running it again is a no-op. Returns the names applied in this call.
+ */
+export function applyMigrations(db) {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TEXT)",
+  );
+  const done = new Set(
+    db.sqlite
+      .prepare("SELECT name FROM d1_migrations")
+      .all()
+      .map((r) => r.name),
+  );
+  const applied = [];
+  for (const m of migrationFiles()) {
+    if (done.has(m.name)) continue;
+    db.exec(m.sql);
+    db.sqlite
+      .prepare("INSERT INTO d1_migrations (name, applied_at) VALUES (?, datetime('now'))")
+      .run(m.name);
+    applied.push(m.name);
+  }
+  return applied;
+}
+
 /** A fresh in-memory database with every migration applied. */
 export function migratedDb() {
   const db = new D1Shim();
-  for (const m of migrationFiles()) db.exec(m.sql);
+  applyMigrations(db);
   return db;
 }
 

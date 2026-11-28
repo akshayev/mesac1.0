@@ -166,7 +166,7 @@ export const SUBMISSION_SQL = {
   update:
     "UPDATE alumni_submissions SET name = ?, batch = ?, department = ?, current_role = ?, company = ?, location = ?, photo = ?, linkedin = ?, email = ?, phone = ?, help_with = ? WHERE id = ? AND status = 'pending'",
   strip:
-    "UPDATE alumni_submissions SET status = ?, name = '', batch = '', department = '', current_role = '', company = '', location = '', photo = '', linkedin = '', email = '', phone = '', help_with = '', ip_hash = NULL, reviewed_by = ?, reviewed_at = ?, alumni_id = ? WHERE id = ? AND status = 'pending'",
+    "UPDATE alumni_submissions SET status = ?, name = '', batch = '', department = '', current_role = '', company = '', location = '', photo = '', linkedin = '', email = '', phone = '', help_with = '', ip_hash = NULL, reviewed_by = ?, reviewed_at = ?, alumni_id = ?, verified_by_reviewer = ? WHERE id = ? AND status = 'pending'",
 };
 
 /**

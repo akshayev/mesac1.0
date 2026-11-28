@@ -264,7 +264,7 @@ async function route(
       const r = await approveSubmission(
         env.DB,
         a,
-        (await readJson(request, 1024)) as { visible?: unknown },
+        (await readJson(request, 1024)) as { visible?: unknown; verified?: unknown },
         user.email,
       );
       if (!r.ok) return errors(r.status, r.errors);

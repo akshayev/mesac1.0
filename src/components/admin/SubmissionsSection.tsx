@@ -25,6 +25,7 @@ export function SubmissionsSection({ me }: { me: Me }) {
   const [items, setItems] = useState<Submission[] | null>(null);
   const [editing, setEditing] = useState<Submission | null>(null);
   const [show, setShow] = useState<Record<string, boolean>>({});
+  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -69,8 +70,9 @@ export function SubmissionsSection({ me }: { me: Me }) {
   return (
     <div className="space-y-4">
       <Notice>
-        Entries from the public form. They are not on the site until you approve them. Check that
-        the details look genuine; if in doubt, contact the person before approving.
+        Entries from the public form. They are not on the site until you approve them. Anyone can
+        type someone else&apos;s details, so confirm each entry with the person before approving;
+        reject anything you cannot confirm.
       </Notice>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
       {items === null ? (
@@ -81,6 +83,7 @@ export function SubmissionsSection({ me }: { me: Me }) {
         <ul className="space-y-3">
           {items.map((s) => {
             const visible = show[s.id] ?? true;
+            const verified = confirmed[s.id] === true;
             return (
               <li key={s.id} className={`${CARD} space-y-3`}>
                 <div>
@@ -106,15 +109,28 @@ export function SubmissionsSection({ me }: { me: Me }) {
                   />
                   Show on the site after approval
                 </label>
+                <label className="flex items-start gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--gold)]"
+                    checked={verified}
+                    onChange={(e) => setConfirmed((m) => ({ ...m, [s.id]: e.target.checked }))}
+                  />
+                  <span>
+                    I confirmed these details with the person (a reply from their email, or a
+                    message on a channel I know is theirs).
+                  </span>
+                </label>
                 <div className="flex flex-wrap items-start gap-2">
                   <button
                     type="button"
                     className={BTN_PRIMARY}
-                    disabled={busy === s.id}
+                    disabled={busy === s.id || !verified}
+                    title={verified ? undefined : "Confirm the details with the person first"}
                     onClick={() =>
                       act(
                         s.id,
-                        () => api("POST", `/submissions/${s.id}/approve`, { visible }),
+                        () => api("POST", `/submissions/${s.id}/approve`, { visible, verified }),
                         visible
                           ? "Approved and shown on Alumni Connect."
                           : "Approved (hidden for now: see Alumni).",

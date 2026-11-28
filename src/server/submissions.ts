@@ -301,11 +301,18 @@ export async function updateSubmission(
 export async function approveSubmission(
   db: D1Database,
   id: string,
-  options: { visible?: unknown },
+  options: { visible?: unknown; verified?: unknown },
   actor: string,
 ): Promise<Result<{ alumniId: string; visible: boolean }>> {
   if (options.visible !== undefined && typeof options.visible !== "boolean")
     return { ok: false, status: 400, errors: { visible: "visible must be true or false." } };
+  // The reviewer must have confirmed the details with the person (anyone can type someone else's details).
+  if (options.verified !== true)
+    return {
+      ok: false,
+      status: 400,
+      errors: { verified: "Confirm these details with the person first, then tick the box." },
+    };
   const s = await getPending(db, id);
   if (!s) return { ok: false, status: 404, errors: { _: "Not found." } };
   const visible = options.visible !== false;
@@ -337,7 +344,7 @@ export async function approveSubmission(
         at,
         actor,
       ),
-    db.prepare(SUBMISSION_SQL.strip).bind("approved", actor, at, alumniId, id),
+    db.prepare(SUBMISSION_SQL.strip).bind("approved", actor, at, alumniId, 1, id),
   ]);
   return { ok: true, alumniId, visible };
 }
@@ -349,6 +356,6 @@ export async function rejectSubmission(
   actor: string,
 ): Promise<Result<object>> {
   if (!(await getPending(db, id))) return { ok: false, status: 404, errors: { _: "Not found." } };
-  await db.prepare(SUBMISSION_SQL.strip).bind("rejected", actor, nowIso(), null, id).run();
+  await db.prepare(SUBMISSION_SQL.strip).bind("rejected", actor, nowIso(), null, 0, id).run();
   return { ok: true };
 }

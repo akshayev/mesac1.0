@@ -314,7 +314,7 @@ test("review: edit (and add a photo), approve into a consented alumni row, PII s
   const approved = await s.admin(
     "POST",
     `/submissions/${item.id}/approve`,
-    { visible: true },
+    { visible: true, verified: true },
     "editor",
   );
   assert.equal(approved.status, 200);
@@ -356,7 +356,7 @@ test("review: edit (and add a photo), approve into a consented alumni row, PII s
     [PII.name],
   );
   assert.equal(
-    (await s.admin("POST", `/submissions/${item.id}/approve`, {})).status,
+    (await s.admin("POST", `/submissions/${item.id}/approve`, { verified: true })).status,
     404,
     "only once",
   );
@@ -367,12 +367,13 @@ test("approve hidden, reject, purge, and the database refuses a reviewed row tha
   await s.submit({ name: "SAMPLE Hidden One" }, { ip: "192.0.2.10" });
   await s.submit({ name: "SAMPLE Rejected One" }, { ip: "192.0.2.11" });
   const [hidden, rejected] = (await s.admin("GET", "/submissions")).data.items;
-  await s.admin("POST", `/submissions/${hidden.id}/approve`, { visible: false });
+  await s.admin("POST", `/submissions/${hidden.id}/approve`, { visible: false, verified: true });
   assert.equal(s.rows("SELECT visible FROM alumni")[0].visible, 0);
   invalidatePublicCache();
   assert.deepEqual(await getPublicContent("alumni", s.env), []);
   assert.equal(
-    (await s.admin("POST", `/submissions/${hidden.id}/approve`, { visible: "no" })).status,
+    (await s.admin("POST", `/submissions/${hidden.id}/approve`, { visible: "no", verified: true }))
+      .status,
     400,
   );
 
@@ -413,7 +414,7 @@ test("audit log: actions and field names only, no labels or values for submissio
   await s.submit();
   const [item] = (await s.admin("GET", "/submissions")).data.items;
   await s.admin("PUT", `/submissions/${item.id}`, { company: "SAMPLE Formco Two" });
-  await s.admin("POST", `/submissions/${item.id}/approve`, {});
+  await s.admin("POST", `/submissions/${item.id}/approve`, { verified: true });
   const audit = s.rows("SELECT * FROM audit_log");
   assert.deepEqual(audit.map((a) => `${a.action}:${a.entity}`).sort(), [
     "approve:submissions",
@@ -424,4 +425,31 @@ test("audit log: actions and field names only, no labels or values for submissio
   const text = JSON.stringify(audit);
   for (const p of PII_PATTERNS) assert.doesNotMatch(text, p);
   assert.match(text, /company/);
+});
+
+test("approval needs the reviewer's confirmation, recorded in the consent log", async () => {
+  const s = await site();
+  await s.submit();
+  const [item] = (await s.admin("GET", "/submissions")).data.items;
+  for (const body of [{}, { verified: false }, { verified: "yes" }, { visible: true }]) {
+    const r = await s.admin("POST", `/submissions/${item.id}/approve`, body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.ok(r.data.errors.verified);
+  }
+  assert.equal(s.rows("SELECT * FROM alumni").length, 0, "nothing approved without confirmation");
+  assert.equal(
+    (await s.admin("POST", `/submissions/${item.id}/approve`, { verified: true })).status,
+    200,
+  );
+  assert.deepEqual(s.rows("SELECT status, verified_by_reviewer FROM alumni_submissions"), [
+    { status: "approved", verified_by_reviewer: 1 },
+  ]);
+  await s.submit({ name: "SAMPLE Rejected" }, { ip: "198.51.100.77" });
+  const [other] = (await s.admin("GET", "/submissions")).data.items;
+  await s.admin("POST", `/submissions/${other.id}/reject`, {});
+  assert.equal(
+    s.rows(`SELECT verified_by_reviewer FROM alumni_submissions WHERE id = '${other.id}'`)[0]
+      .verified_by_reviewer,
+    0,
+  );
 });

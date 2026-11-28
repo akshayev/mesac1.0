@@ -219,6 +219,16 @@ Alumni add themselves at `/alumni/join`. Nothing is public until an editor or ad
    the three is missing or wrong. **Give the Worker its optional secrets** stores the secrets on the Worker.
 5. `/alumni` now shows "Join Alumni Connect".
 
+**Confirm before you approve.** Anyone can type someone else's name, email or phone number into the form,
+so approving publishes whatever was typed. Before ticking "I confirmed these details with the person":
+
+- write to the email address in the entry and wait for a reply from that address, or
+- message the person on a channel you already know is theirs (a MESAC group, a phone number you already
+  had, their LinkedIn), never only the contact details in the entry itself.
+
+**Reject** when the person does not answer within a week, says it was not them, or the details look made up or
+belong to someone else. Approve is disabled until the box is ticked, and the consent record keeps that it was.
+
 **Reviewing:** Dashboard → **Submissions**. You can fix typos or add a photo (**Edit first**), choose whether to show the
 person at once, then **Approve**. Or **Reject**, which erases the details immediately. Entries waiting more than 30 days
 are deleted. Approval keeps a small consent record: when they agreed, to which wording, and who approved it.
