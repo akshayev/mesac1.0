@@ -295,3 +295,28 @@ test("alumni: a rejected linkedin link keeps the person and reports the row only
     },
   ]);
 });
+
+test("contact emails: exactly one plain address, nothing that changes a mailto link", async () => {
+  const { contactEmail } = await import("../lib/sheet.mjs");
+  for (const bad of [
+    "a@b.com?bcc=x@y.z",
+    "a@b.com&cc=x@y.z",
+    "a@b.com#x",
+    "a%40b@c.com",
+    "a@b.com, c@d.com",
+    "a@b.com;c@d.com",
+    "a @b.com",
+    "a@b@c.com",
+    "",
+  ])
+    assert.equal(contactEmail(bad), "", bad);
+  assert.equal(contactEmail(" office@example.com "), "office@example.com");
+  const team = normalizeTeam("name,email_public\nA,a@b.com?bcc=x@y.z\nB,b@example.com\n");
+  assert.deepEqual(
+    team.items.map((p) => p.email),
+    ["", "b@example.com"],
+  );
+  const settings = normalizeSettings("key,value\ncontact_email,a@b.com?bcc=x@y.z\n");
+  assert.equal("contact_email" in settings.items, false);
+  assert.ok(settings.issues.some((i) => /contact_email/.test(i.message)));
+});

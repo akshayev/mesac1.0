@@ -96,6 +96,15 @@ export function safeEmail(v) {
   return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s) ? s : "";
 }
 
+/**
+ * An email that is shown on the site or used in a mailto: link. Exactly one address: no whitespace, commas,
+ * semicolons or second @ (safeEmail), and none of ? & # %, which would let a value add hidden fields
+ * (bcc, cc, body) to the mailto link.
+ */
+export function contactEmail(v) {
+  return /[?&#%]/.test(String(v ?? "")) ? "" : safeEmail(v);
+}
+
 const DRIVE_ID = /^[A-Za-z0-9_-]{20,}$/;
 export const driveThumb = (id) => `https://drive.google.com/thumbnail?id=${id}&sz=w600`;
 
@@ -229,7 +238,7 @@ function cleanLink(row, field, note) {
 
 export function normalizeTeam(text) {
   const { items, issues } = normalizeRows(text, "team", "name", (row, note) => {
-    const email = safeEmail(row.email_public);
+    const email = contactEmail(row.email_public);
     if (row.email_public && !email) {
       note(`email_public "${row.email_public.slice(0, 60)}" is not an email; ignored`);
     }
@@ -330,12 +339,7 @@ export function normalizeAlumni(text) {
         location: row.location ?? "",
         photo: cleanPhoto(row, "photo", note, { redact: true }),
         linkedin: checked("linkedin", linkedinUrl, "is not a linkedin.com https link"),
-        // ? & # % would let a cell add hidden fields (bcc, body) to the mailto link.
-        email: checked(
-          "email_public",
-          (v) => (/[?&#%]/.test(v ?? "") ? "" : safeEmail(v)),
-          "is not an email",
-        ),
+        email: checked("email_public", contactEmail, "is not an email"),
         phone: checked("phone_public", normalizePhone, "is not a phone number"),
         helpWith: parseList(row.help_with).map((h) => same("help", h)),
       };
@@ -389,7 +393,7 @@ export function normalizeSettings(text) {
       note(`unknown key "${key}" ignored`);
       continue;
     }
-    if (kind === "email" && !safeEmail(value)) {
+    if (kind === "email" && !contactEmail(value)) {
       note(`${key} "${value.slice(0, 60)}" is not an email; ignored`);
       continue;
     }
