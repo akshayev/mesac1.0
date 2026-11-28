@@ -129,6 +129,9 @@ test(
     const find = (pred) => steps.findIndex(pred);
     const flag = find((s) => s.id === "features");
     const backup = find((s) => String(s.run ?? "").includes("scripts/backup-d1.mjs"));
+    const install = find((s) => String(s.run ?? "").trim() === "npm ci");
+    assert.ok(install > flag && install < backup, "npm ci (local wrangler) before the backup");
+    assert.equal(steps[install].if, "steps.features.outputs.d1 == 'true'");
     const upload = find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact"));
     const cleanup = find((s) => String(s.run ?? "").includes("rm -rf backup"));
     assert.ok(flag >= 0 && flag < backup && backup < upload && upload < cleanup);
@@ -141,7 +144,7 @@ test(
     assert.equal(steps[upload].with["if-no-files-found"], "error");
     assert.match(steps[backup].env.BACKUP_PASSPHRASE, /secrets\.BACKUP_PASSPHRASE/);
     for (const s of steps) {
-      if (s.uses) assert.match(s.uses, /@v\d+$/, s.uses);
+      if (s.uses) assert.match(s.uses, /@[0-9a-f]{40}$/, s.uses);
       const script = String(s.run ?? "");
       assert.doesNotMatch(script, /\$\{\{\s*(secrets|github\.event)\./, s.name);
       assert.doesNotMatch(script, /\b(echo|printf)\b/, s.name);

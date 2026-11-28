@@ -32,7 +32,7 @@ if (Object.keys(secrets).length === 0) {
   console.log("upload-worker-secrets: no optional feature needs a Worker secret; nothing to do.");
   process.exit(0);
 }
-const r = spawnSync("npx", ["--yes", "wrangler@4.166.0", "secret", "bulk", "--config", CONFIG], {
+const r = spawnSync("npx", ["--no-install", "wrangler", "secret", "bulk", "--config", CONFIG], {
   input: JSON.stringify(secrets),
   stdio: ["pipe", "ignore", "inherit"],
   env: process.env,

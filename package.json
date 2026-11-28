@@ -9,7 +9,7 @@
     "build": "vite build",
     "postbuild": "node scripts/render-wrangler.mjs",
     "build:dev": "vite build --mode development",
-    "preview": "npx --yes wrangler@4.166.0 dev --config .output/server/wrangler.json --port 8787",
+    "preview": "wrangler dev --config .output/server/wrangler.json --port 8787",
     "lint": "eslint .",
     "format": "prettier --write .",
     "data:archive": "node scripts/drive-index.mjs",
@@ -60,6 +60,7 @@
     "sharp": "^0.35.5",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
-    "vite": "^8.0.16"
+    "vite": "^8.0.16",
+    "wrangler": "4.166.0"
   }
 }

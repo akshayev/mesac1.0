@@ -45,10 +45,10 @@ jobs:
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -63,7 +63,7 @@ jobs:
         run: echo "key=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the PDF mirror cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .cache
           key: drive-mirror-${{ steps.week.outputs.key }}
@@ -74,7 +74,7 @@ jobs:
       # than half its entries fails the build). actions/cache only saves at the end of a successful job, so this
       # restores the most recent good snapshot. It holds public data only (no secrets).
       - name: Restore the last good data snapshot
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             data/drive-files.json
@@ -135,7 +135,7 @@ jobs:
       # Keep the reports (what was indexed, which rows/files were skipped) so a failed run can be diagnosed.
       - name: Save data reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: data-reports
           path: |
@@ -156,7 +156,7 @@ jobs:
       # Applies new files from migrations/ (each runs once) before the new code goes live.
       - name: Apply database migrations
         if: steps.features.outputs.d1 == 'true'
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -174,7 +174,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy to Cloudflare
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

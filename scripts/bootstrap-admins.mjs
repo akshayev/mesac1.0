@@ -40,8 +40,8 @@ try {
   const r = spawnSync(
     "npx",
     [
-      "--yes",
-      "wrangler@4.166.0",
+      "--no-install",
+      "wrangler",
       "d1",
       "execute",
       "DB",

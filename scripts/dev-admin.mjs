@@ -32,8 +32,8 @@ run("npx", ["vite", "build"], { MESAC_DEV_ADMIN_BUILD: "1" });
 run(process.execPath, ["scripts/local-d1.mjs", "migrate"]);
 console.log(`\ndev:admin: open http://localhost:${PORT}/admin (signed in as ${email})\n`);
 run("npx", [
-  "--yes",
-  "wrangler@4.166.0",
+  "--no-install",
+  "wrangler",
   "dev",
   "--config",
   ".wrangler/local/wrangler.json",

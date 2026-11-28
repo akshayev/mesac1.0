@@ -16,7 +16,7 @@ import { addAdminSql } from "./lib/d1-sql.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG = ".wrangler/local/wrangler.json";
 const STATE = ".wrangler/state";
-const WRANGLER = ["--yes", "wrangler@4.166.0"];
+const WRANGLER = ["--no-install", "wrangler"];
 
 function run(cmd, args, extraEnv = {}) {
   const r = spawnSync(cmd, args, {

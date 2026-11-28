@@ -29,12 +29,13 @@ jobs:
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+          cache: npm
 
       # Records d1=true/false. Without the secret the remaining steps are skipped and the run succeeds.
       - name: Is the admin database configured?
@@ -42,6 +43,11 @@ jobs:
         run: node scripts/check-features.mjs --d1-only
         env:
           D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+
+      # wrangler comes from package-lock.json, so nothing is downloaded while the Cloudflare token is in the env.
+      - name: Install dependencies
+        if: steps.features.outputs.d1 == 'true'
+        run: npm ci
 
       - name: Export, compress and encrypt the database
         if: steps.features.outputs.d1 == 'true'
@@ -54,7 +60,7 @@ jobs:
 
       - name: Keep the encrypted backup for 30 days
         if: steps.features.outputs.d1 == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: d1-backup-${{ github.run_id }}
           path: backup/*.sql.gz.enc

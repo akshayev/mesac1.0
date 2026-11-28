@@ -61,10 +61,33 @@ test("the data reports are uploaded even when a step fails", opts, () => {
   assert.equal(step.if, "always()");
 });
 
-test("every action is pinned to a major version", opts, () => {
-  for (const s of doc.jobs.deploy.steps) {
-    if (s.uses) assert.match(s.uses, /@v\d+$/, s.uses);
+/** Every action is pinned to a full commit SHA, with the release tag as a comment. */
+const shaPinned = (uses) => /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(uses);
+
+test("every action is pinned to a full commit SHA with its release tag", opts, () => {
+  for (const s of doc.jobs.deploy.steps) if (s.uses) assert.ok(shaPinned(s.uses), s.uses);
+  for (const line of text.split("\n").filter((l) => /^\s*uses:/.test(l)))
+    assert.match(line, /@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, line);
+});
+
+test("wrangler is never downloaded at run time (devDependency, npx --no-install)", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.devDependencies.wrangler, "4.166.0");
+  const lock = JSON.parse(
+    readFileSync(new URL("../../package-lock.json", import.meta.url), "utf8"),
+  );
+  assert.equal(lock.packages["node_modules/wrangler"].version, "4.166.0");
+  const scripts = [
+    "bootstrap-admins",
+    "upload-worker-secrets",
+    "backup-d1",
+    "local-d1",
+    "dev-admin",
+  ].map((n) => readFileSync(new URL(`../${n}.mjs`, import.meta.url), "utf8"));
+  for (const src of [...scripts, JSON.stringify(pkg.scripts), text]) {
+    assert.doesNotMatch(src, /npx\s+--yes|"--yes"|wrangler@\d/, "no on-the-fly wrangler download");
   }
+  for (const src of scripts) assert.match(src, /"--no-install",\s*"wrangler"/);
 });
 
 test("the workflow only reads the documented secrets", opts, () => {
@@ -203,7 +226,7 @@ test(
     assert.ok(!("PAPERS_REFRESH_TOKEN" in steps[build].env), "the token must not reach the build");
     assert.equal(steps[build].env.REFRESH_REPO, "${{ github.repository }}");
     assert.equal(steps[build].env.REFRESH_WORKFLOW_FILE, "deploy.yml");
-    assert.match(steps[migrate].uses, /^cloudflare\/wrangler-action@v\d+$/);
+    assert.match(steps[migrate].uses, /^cloudflare\/wrangler-action@[0-9a-f]{40}$/);
     assert.equal(steps[migrate].with.wranglerVersion, steps[deploy].with.wranglerVersion);
     assert.match(steps[migrate].with.command, /--config \.output\/server\/wrangler\.json/);
     // Secret values reach scripts only through env, never pasted into a shell command.
