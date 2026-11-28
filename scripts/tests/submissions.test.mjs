@@ -453,3 +453,55 @@ test("approval needs the reviewer's confirmation, recorded in the consent log", 
     0,
   );
 });
+
+test("expired and rejected entries are purged on every stored submission and on /me, not only on queue load", async () => {
+  const s = await site();
+  const seed = () => {
+    const old = new Date(s.clock.now - 31 * 24 * 60 * 60 * 1000).toISOString();
+    const ins = s.DB.sqlite.prepare(
+      "INSERT INTO alumni_submissions (id, created_at, status, name, consent_text_version, consent_at) VALUES (?, ?, ?, ?, 'v', ?)",
+    );
+    ins.run("a".repeat(32), old, "pending", "SAMPLE Stale", old);
+    ins.run(
+      "b".repeat(32),
+      new Date(s.clock.now).toISOString(),
+      "rejected",
+      "",
+      s.clock.now.toString(),
+    );
+    ins.run(
+      "c".repeat(32),
+      new Date(s.clock.now - 29 * 24 * 60 * 60 * 1000).toISOString(),
+      "pending",
+      "SAMPLE Recent",
+      "t",
+    );
+  };
+  seed();
+  assert.equal((await s.submit()).status, 200);
+  assert.deepEqual(
+    s.rows("SELECT name FROM alumni_submissions ORDER BY name").map((r) => r.name),
+    ["SAMPLE Priya Formfill", "SAMPLE Recent"],
+    "the stale pending and the rejected rows are gone; the recent one and the new one stay",
+  );
+
+  const t = await site();
+  const old = new Date(t.clock.now - 31 * 24 * 60 * 60 * 1000).toISOString();
+  t.DB.sqlite
+    .prepare(
+      "INSERT INTO alumni_submissions (id, created_at, name, consent_text_version, consent_at) VALUES (?, ?, 'SAMPLE Stale', 'v', ?)",
+    )
+    .run("d".repeat(32), old, old);
+  assert.equal(t.rows().length, 1);
+  assert.equal((await t.admin("GET", "/me")).status, 200);
+  assert.equal(t.rows().length, 0, "/me purged it");
+  // A refused submission (honeypot) does not purge or store anything.
+  const u = await site();
+  u.DB.sqlite
+    .prepare(
+      "INSERT INTO alumni_submissions (id, created_at, name, consent_text_version, consent_at) VALUES (?, ?, 'SAMPLE Stale', 'v', ?)",
+    )
+    .run("e".repeat(32), old, old);
+  await u.submit({ website: "spam" });
+  assert.equal(u.rows().length, 1);
+});

@@ -205,6 +205,7 @@ export async function handlePublicSubmission(
       ipHash,
     )
     .run();
+  await purgeSubmissions(env.DB, now);
   return json({ ok: true });
 }
 
@@ -238,11 +239,20 @@ const toSubmission = (r: Row): Submission => ({
 });
 
 /** Deletes rejected rows and pending rows older than 30 days, then lists what is pending. */
-export async function listSubmissions(db: D1Database, now = Date.now()): Promise<Submission[]> {
+/**
+ * Deletes rejected rows and pending rows older than 30 days. Runs whenever the queue is opened, after every
+ * stored public submission and whenever an admin's dashboard loads (/admin/api/me), so the 30-day promise
+ * holds even if nobody opens the queue.
+ */
+export async function purgeSubmissions(db: D1Database, now = Date.now()): Promise<void> {
   await db
     .prepare(SUBMISSION_SQL.purge)
     .bind(new Date(now - PENDING_DAYS * DAY_MS).toISOString())
     .run();
+}
+
+export async function listSubmissions(db: D1Database, now = Date.now()): Promise<Submission[]> {
+  await purgeSubmissions(db, now);
   const { results } = await db.prepare(SUBMISSION_SQL.listPending).all<Row>();
   return results.map(toSubmission);
 }
