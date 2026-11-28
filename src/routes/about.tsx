@@ -5,7 +5,6 @@ import { Reveal } from "@/components/Reveal";
 import { StickyFilterBar } from "@/components/StickyFilterBar";
 import {
   Target,
-  Award,
   UserCheck,
   ShieldCheck,
   Users,
@@ -17,27 +16,19 @@ import {
   Sparkles,
   Building2,
 } from "lucide-react";
-import { mockDepartmentOverview } from "@/data/mock/department";
+import { departmentOverview } from "@/data/department";
+import { pageHead } from "@/lib/seo";
 
-const ABOUT_HERO_BG = "https://cdn.corenexis.com/f/3X8Antm4WLq.jpg";
+const ABOUT_HERO_BG = "/images/home/hero.webp";
 
 export const Route = createFileRoute("/about")({
-  head: () => ({
-    meta: [
-      { title: "About MESAC — CUSAT Mechanical Association" },
-      {
-        name: "description",
-        content:
-          "The Mechanical Engineering Students Association of CUSAT (MESAC) is a registered student society established in July 2005 at the School of Engineering, CUSAT.",
-      },
-      { property: "og:title", content: "About MESAC — CUSAT" },
-      {
-        property: "og:description",
-        content:
-          "History, objectives, faculty patron, activities, and connection with the Division of Mechanical Engineering, CUSAT.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      title: "About MESAC — CUSAT Mechanical Association",
+      description:
+        "The Mechanical Engineering Students Association of CUSAT (MESAC) is a registered student society established in July 2005 at the School of Engineering, CUSAT.",
+      path: "/about",
+    }),
   component: AboutPage,
 });
 
@@ -60,7 +51,7 @@ export function AboutPage() {
     {
       title: "Academic Resource Hub & Question Banks",
       description:
-        "Comprehensive curation of CUSAT B.Tech & M.Tech syllabus schemes, previous semester question papers, and lab manuals.",
+        "Previous question papers for CUSAT B.Tech Mechanical Engineering, sorted by semester and subject in the archive on this site.",
       icon: BookOpen,
     },
     {
@@ -124,8 +115,8 @@ export function AboutPage() {
               <div className="shrink-0 flex items-center justify-center">
                 <div className="h-28 w-28 sm:h-32 sm:w-32 rounded-3xl bg-white p-3 shadow-xl border border-border flex items-center justify-center">
                   <img
-                    src="/mesac-real-logo.png"
-                    alt="Official MESAC Emblem"
+                    src="/mesac-logo-sm.webp"
+                    alt="MESAC emblem"
                     className="h-full w-full object-contain"
                     onError={(e) => {
                       e.currentTarget.src = "/mesac-logo-real.png";
@@ -158,7 +149,7 @@ export function AboutPage() {
             </div>
           </Reveal>
 
-          {/* SECTION 2: OFFICIAL OBJECTIVES */}
+          {/* SECTION 2: OBJECTIVES */}
           <div>
             <Reveal delay={60}>
               <div className="rounded-3xl border border-border bg-card p-6 sm:p-10 shadow-lift space-y-6">
@@ -254,7 +245,7 @@ export function AboutPage() {
                       Division Mission
                     </span>
                     <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                      {mockDepartmentOverview.mission[0]}
+                      {departmentOverview.mission[0]}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-border bg-card p-5 space-y-2">
@@ -262,7 +253,7 @@ export function AboutPage() {
                       Division Vision
                     </span>
                     <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                      {mockDepartmentOverview.vision}
+                      {departmentOverview.vision}
                     </p>
                   </div>
                 </div>
@@ -280,8 +271,8 @@ export function AboutPage() {
             </Reveal>
           </div>
 
-          {/* SECTION 5: FACULTY PATRON & COORDINATOR */}
-          <div className="grid gap-6 sm:grid-cols-2">
+          {/* SECTION 5: FACULTY PATRON (Head-of-Division card removed until the name is confirmed) */}
+          <div className="grid gap-6 max-w-2xl mx-auto">
             <Reveal delay={180}>
               <div className="rounded-3xl border border-gold/30 bg-gradient-to-br from-card via-card to-gold/5 p-6 sm:p-8 shadow-lift relative overflow-hidden group hover:border-gold/60 transition-all">
                 <div className="flex items-center gap-4 mb-4">
@@ -300,25 +291,6 @@ export function AboutPage() {
                 <p className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed">
                   Associate Professor, Division of Mechanical Engineering, School of Engineering,
                   CUSAT
-                </p>
-              </div>
-            </Reveal>
-
-            <Reveal delay={220}>
-              <div className="rounded-3xl border border-border bg-gradient-to-br from-card via-card to-secondary/40 p-6 sm:p-8 shadow-lift relative overflow-hidden group hover:border-gold/40 transition-all">
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="h-12 w-12 rounded-2xl bg-gold/10 border border-gold/30 flex items-center justify-center text-gold">
-                    <Award className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <span className="text-xs uppercase tracking-widest text-gold font-bold">
-                      Coordinator & Head of Division
-                    </span>
-                    <h3 className="font-display text-xl font-bold text-foreground">Dr. Biju N</h3>
-                  </div>
-                </div>
-                <p className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed">
-                  Professor & Head of Division, Mechanical Engineering, School of Engineering, CUSAT
                 </p>
               </div>
             </Reveal>

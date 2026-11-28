@@ -10,7 +10,7 @@ import {
   CheckCircle,
   AlertCircle,
 } from "lucide-react";
-import { CUSAT_GRADE_SCALE } from "@/data/mock/academy";
+import { CUSAT_GRADE_SCALE } from "@/data/grades";
 import type { CusatGradeLetter } from "@/types";
 
 export interface GpaSubjectRow {
@@ -57,7 +57,7 @@ export function GpaCalculator() {
   // Show Grade Reference drawer
   const [showGradeScale, setShowGradeScale] = useState(false);
 
-  // Helper to map letter grade to points using verified CUSAT scale
+  // Helper to map letter grade to points (scale in src/data/grades.ts)
   const getPointsFromGrade = (grade: CusatGradeLetter | ""): number => {
     if (!grade) return 0;
     const found = CUSAT_GRADE_SCALE.find((g) => g.letter === grade);
@@ -213,7 +213,7 @@ export function GpaCalculator() {
     const safeGpa = isNaN(calculated) || !isFinite(calculated) ? 0 : calculated;
     const gpaFormatted = safeGpa.toFixed(2);
 
-    // CUSAT official conversion standard: Percentage = (SGPA - 0.5) * 10
+    // Commonly used approximation: Percentage = (SGPA - 0.5) * 10 (confirm with the university rules)
     const pct = safeGpa >= 0.5 ? ((safeGpa - 0.5) * 10).toFixed(1) : "0.0";
 
     return {
@@ -291,14 +291,15 @@ export function GpaCalculator() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-gold">
               <GraduationCap className="h-4 w-4" />
-              <span>CUSAT Academic Assessment Standard</span>
+              <span>Based on the CUSAT 10-point grade scale</span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-foreground">
               Semester GPA & <span className="italic text-gold">CGPA Calculator</span>
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
               Calculates credit-weighted Semester GPA (SGPA) and Cumulative Grade Point Average
-              (CGPA) using the official Cochin University of Science and Technology 10-point scale.
+              (CGPA) on the CUSAT 10-point grade scale. Check results against your official grade
+              card.
             </p>
           </div>
 
@@ -388,7 +389,7 @@ export function GpaCalculator() {
               <code className="text-gold font-mono">
                 SGPA = Σ (Course Credit × Grade Point) / Σ Course Credits
               </code>{" "}
-              · CUSAT Percentage Equivalent:{" "}
+              · Approximate percentage:{" "}
               <code className="text-gold font-mono">Percentage = (SGPA - 0.5) × 10</code>
             </p>
           </div>
@@ -480,7 +481,7 @@ export function GpaCalculator() {
                         >
                           Credits
                         </label>
-                        <div className="flex items-center rounded-xl border border-border bg-card px-2.5 py-1.5 focus-within:border-gold transition">
+                        <div className="flex items-center rounded-xl border border-border bg-card px-2.5 py-0.5 focus-within:border-gold transition">
                           <span className="text-[11px] font-mono text-muted-foreground mr-1.5">
                             Cr:
                           </span>
@@ -494,7 +495,7 @@ export function GpaCalculator() {
                             onChange={(e) =>
                               updateSubjectField(sub.id, "credits", parseFloat(e.target.value) || 0)
                             }
-                            className="w-full bg-transparent text-xs sm:text-sm font-bold text-foreground text-center outline-none"
+                            className="w-full bg-transparent py-1 text-xs sm:text-sm font-bold text-foreground text-center outline-none"
                           />
                         </div>
                       </div>
@@ -537,7 +538,7 @@ export function GpaCalculator() {
                             >
                               Marks
                             </label>
-                            <div className="flex items-center rounded-xl border border-border bg-card px-2.5 py-1.5 focus-within:border-gold transition">
+                            <div className="flex items-center rounded-xl border border-border bg-card px-2.5 py-0.5 focus-within:border-gold transition">
                               <input
                                 id={`sub-marks-${sub.id}`}
                                 type="number"
@@ -548,7 +549,7 @@ export function GpaCalculator() {
                                 onChange={(e) =>
                                   updateSubjectField(sub.id, "marks", e.target.value)
                                 }
-                                className="w-full bg-transparent text-xs sm:text-sm font-bold text-foreground text-center outline-none"
+                                className="w-full bg-transparent py-1 text-xs sm:text-sm font-bold text-foreground text-center outline-none"
                               />
                             </div>
                           </div>
@@ -743,7 +744,7 @@ export function GpaCalculator() {
                                 parseFloat(e.target.value) || 0,
                               )
                             }
-                            className="w-10 text-center rounded border border-border bg-card px-1 py-0.5 font-bold text-foreground text-[11px] outline-none"
+                            className="min-h-6 w-10 text-center rounded border border-border bg-card px-1 py-0.5 font-bold text-foreground text-[11px] outline-none"
                           />
                         </div>
                       </div>

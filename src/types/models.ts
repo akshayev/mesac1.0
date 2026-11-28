@@ -312,7 +312,8 @@ export interface CusatGradeInfo {
 // 7. ACADEMIC ARCHIVE (CRITICAL LAUNCH MODEL)
 // ==========================================
 
-export type ArchiveDocumentType = "question_paper" | "syllabus" | "notes" | "lab_manual";
+export type ArchiveDocumentType =
+  "question_paper" | "internal_paper" | "syllabus" | "notes" | "lab_manual" | "gate_paper";
 
 export interface ArchiveDocumentPreview {
   url?: string;
@@ -341,11 +342,24 @@ export interface ArchiveDocument {
   examMonth: string; // e.g. "April/May" or "November/December"
   type: ArchiveDocumentType;
   tags: string[];
-  driveFileId?: string; // Google Drive File ID for primary storage (optional for local mock data)
+  driveFileId: string; // Google Drive File ID for primary storage
   preview: ArchiveDocumentPreview;
   download: ArchiveDocumentDownload;
   createdAt?: string;
   updatedAt?: string;
+  batch?: string; // e.g. "2024-28 batch" (internals / notes)
+  sourcePath?: string; // cleaned path inside the Drive root
+  localUrl?: string; // "/files/<id>.pdf" when mirrored at build time
+  driveViewUrl?: string; // override; defaults to drive.google.com/file/d/<id>/view
+  resourceKey?: string; // Drive resource key for older link-shared files
+}
+
+export interface ArchiveSubject {
+  semester: number;
+  name: string;
+  aliases: string[];
+  code: string;
+  confirm?: boolean;
 }
 
 // ==========================================
@@ -403,70 +417,27 @@ export interface AdminUser {
 export type AlumniDepartment = "Mechanical Engineering" | "Other";
 
 export interface AlumniRegistrationFormValues {
-  name: string;
+  fullName: string;
   graduationYear: string;
-  currentOccupation: string;
+  department?: AlumniDepartment | "";
   email: string;
-  password?: string;
-  fullName?: string;
-  phone?: string;
+  phone: string;
   organization?: string;
   location?: string;
-  department?: AlumniDepartment | "";
 }
 
 export interface AlumniRegistrationErrors {
-  name?: string;
-  graduationYear?: string;
-  currentOccupation?: string;
-  email?: string;
-  password?: string;
   fullName?: string;
+  graduationYear?: string;
+  department?: string;
+  email?: string;
   phone?: string;
   organization?: string;
   location?: string;
-  department?: string;
 }
 
-export interface AlumniRecord {
+export interface AlumniRecord extends AlumniRegistrationFormValues {
   id: string;
-  name: string;
-  graduationYear: string;
-  currentOccupation: string;
-  email: string;
-  phone?: string;
   alumniIdCode: string;
   registeredAt: string;
-  fullName?: string;
-  organization?: string;
-  location?: string;
-  department?: AlumniDepartment | "";
-}
-
-export interface AlumniLoginFormValues {
-  email: string;
-  password: string;
-}
-
-export interface AlumniLoginErrors {
-  email?: string;
-  password?: string;
-}
-
-export interface AlumniMeetRegistrationFormValues {
-  name: string;
-  batch: string;
-  email: string;
-  phone: string;
-  currentOccupation: string;
-  attendanceMode: "In-Person" | "Virtual";
-  guestsCount: number;
-  dietaryPreference?: "Vegetarian" | "Non-Vegetarian" | "No Preference";
-  notes?: string;
-}
-
-export interface AlumniMeetRegistrationRecord extends AlumniMeetRegistrationFormValues {
-  id: string;
-  registeredAt: string;
-  meetTitle?: string;
 }
