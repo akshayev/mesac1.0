@@ -136,10 +136,12 @@ export const ADMIN_SQL = {
   get: "SELECT id, email, role, active FROM admins WHERE id = ?",
   insert:
     "INSERT INTO admins (id, email, role, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  update: "UPDATE admins SET role = ?, active = ?, updated_at = ?, updated_by = ? WHERE id = ?",
-  remove: "DELETE FROM admins WHERE id = ?",
-  activeAdminsExcept:
-    "SELECT COUNT(*) AS n FROM admins WHERE role = 'admin' AND active = 1 AND id <> ?",
+  // Last-admin guard inside the statement itself (atomic): the change goes through only if the row is not an
+  // active admin, stays an active admin, or another active admin exists. 0 rows changed = refused.
+  update:
+    "UPDATE admins SET role = ?, active = ?, updated_at = ?, updated_by = ? WHERE id = ? AND (NOT (role = 'admin' AND active = 1) OR (? = 'admin' AND ? = 1) OR EXISTS (SELECT 1 FROM admins AS other WHERE other.role = 'admin' AND other.active = 1 AND other.id <> admins.id))",
+  remove:
+    "DELETE FROM admins WHERE id = ? AND (NOT (role = 'admin' AND active = 1) OR EXISTS (SELECT 1 FROM admins AS other WHERE other.role = 'admin' AND other.active = 1 AND other.id <> admins.id))",
 };
 
 export const AUDIT_SQL = {

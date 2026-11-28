@@ -333,3 +333,37 @@ test("every statement the repository runs is a fixed prepared statement", async 
     1,
   );
 });
+
+test("last-admin guard is atomic: two admins demoting each other at once leaves one admin", async () => {
+  const d = migratedDb();
+  const a = (await db.createAdmin(d, { email: "a@example.com", role: "admin" }, ACTOR)).account;
+  const b = (await db.createAdmin(d, { email: "b@example.com", role: "admin" }, ACTOR)).account;
+  // Both requests read the table before either writes (the shim yields between statements).
+  const results = await Promise.all([
+    db.updateAdmin(d, a.id, { role: "editor" }, ACTOR),
+    db.updateAdmin(d, b.id, { role: "editor" }, ACTOR),
+  ]);
+  assert.deepEqual(results.map((r) => r.ok).sort(), [false, true]);
+  assert.equal(results.find((r) => !r.ok).status, 409);
+  const active = d.sqlite
+    .prepare("SELECT COUNT(*) AS n FROM admins WHERE role = 'admin' AND active = 1")
+    .get().n;
+  assert.equal(active, 1);
+
+  const c = (await db.createAdmin(d, { email: "c@example.com", role: "admin" }, ACTOR)).account;
+  const remaining = results.find((r) => !r.ok) ? (results[0].ok ? b : a) : null;
+  const deletes = await Promise.all([db.deleteAdmin(d, remaining.id), db.deleteAdmin(d, c.id)]);
+  assert.deepEqual(deletes.map((r) => r.ok).sort(), [false, true]);
+  assert.equal(
+    d.sqlite.prepare("SELECT COUNT(*) AS n FROM admins WHERE role = 'admin' AND active = 1").get()
+      .n,
+    1,
+  );
+  // Deactivating both at once, and an editor change, behave the same way.
+  const e = (await db.createAdmin(d, { email: "e@example.com", role: "editor" }, ACTOR)).account;
+  assert.equal(
+    (await db.updateAdmin(d, e.id, { active: false }, ACTOR)).ok,
+    true,
+    "editors are never guarded",
+  );
+});

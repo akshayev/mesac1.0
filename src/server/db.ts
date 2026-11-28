@@ -352,17 +352,7 @@ export async function createAdmin(
   return { ok: true, account: { id, email, role: input.role as Role, active: true } };
 }
 
-async function wouldRemoveLastAdmin(
-  db: D1Database,
-  target: AdminAccount,
-  next: { role: Role; active: boolean },
-) {
-  const losesAdmin =
-    target.role === "admin" && target.active && (next.role !== "admin" || !next.active);
-  if (!losesAdmin) return false;
-  const row = await db.prepare(ADMIN_SQL.activeAdminsExcept).bind(target.id).first<{ n: number }>();
-  return Number(row?.n ?? 0) === 0;
-}
+const LAST_ADMIN = { _: "There must always be at least one active admin." };
 
 export async function updateAdmin(
   db: D1Database,
@@ -386,16 +376,12 @@ export async function updateAdmin(
   if (typeof active !== "boolean") errors.active = "active must be true or false.";
   if (Object.keys(errors).length) return { ok: false, status: 400, errors };
   const next = { role: role as Role, active: active as boolean };
-  if (await wouldRemoveLastAdmin(db, before, next))
-    return {
-      ok: false,
-      status: 409,
-      errors: { _: "There must always be at least one active admin." },
-    };
-  await db
+  const active01 = next.active ? 1 : 0;
+  const result = await db
     .prepare(ADMIN_SQL.update)
-    .bind(next.role, next.active ? 1 : 0, nowIso(), actor, id)
+    .bind(next.role, active01, nowIso(), actor, id, next.role, active01)
     .run();
+  if (!result.meta.changes) return { ok: false, status: 409, errors: LAST_ADMIN };
   const changed = (["role", "active"] as const).filter((k) => before[k] !== next[k]);
   return { ok: true, account: { ...before, ...next }, changed };
 }
@@ -409,13 +395,8 @@ export async function deleteAdmin(
   const row = await db.prepare(ADMIN_SQL.get).bind(id).first<Row>();
   if (!row) return { ok: false, status: 404, errors: { _: "Not found." } };
   const account = toAccount(row);
-  if (await wouldRemoveLastAdmin(db, account, { role: "editor", active: false }))
-    return {
-      ok: false,
-      status: 409,
-      errors: { _: "There must always be at least one active admin." },
-    };
-  await db.prepare(ADMIN_SQL.remove).bind(id).run();
+  const result = await db.prepare(ADMIN_SQL.remove).bind(id).run();
+  if (!result.meta.changes) return { ok: false, status: 409, errors: LAST_ADMIN };
   return { ok: true, account };
 }
 
