@@ -5,6 +5,7 @@
  */
 import { MEDIA_PATH } from "../../scripts/lib/validate.mjs";
 import type { AdminEnv, D1Database, R2Bucket } from "./env.ts";
+import { removeMedia } from "./media.ts";
 import { MEDIA_REFERENCED_SQL } from "./sql.ts";
 
 export const MIN_AGE_MS = 24 * 60 * 60 * 1000;
@@ -63,9 +64,14 @@ export async function findUnused(
 }
 
 /** Deletes at most MAX_DELETE unused photos (re-checked now, not taken from the browser). */
-export async function deleteUnused(env: Env, now = Date.now(), minAgeMs = MIN_AGE_MS) {
+export async function deleteUnused(
+  env: Env,
+  origin: string,
+  now = Date.now(),
+  minAgeMs = MIN_AGE_MS,
+) {
   const scan = await findUnused(env, now, minAgeMs);
   const keys = scan.keys.slice(0, MAX_DELETE);
-  if (keys.length) await env.MEDIA.delete(keys);
+  await removeMedia(env, keys, origin);
   return { deleted: keys.length, remaining: scan.unused - keys.length, truncated: scan.truncated };
 }

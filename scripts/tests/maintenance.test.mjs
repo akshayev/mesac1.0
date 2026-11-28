@@ -263,3 +263,22 @@ test("cleanup: admin only, explains when R2 is missing, caps one run", async () 
   assert.equal(first.data.deleted, 1000);
   assert.equal(big.env.MEDIA.objects.size, 4200);
 });
+
+test("cleanup purges deleted photos from the edge cache too", async () => {
+  const purged = [];
+  globalThis.caches = {
+    default: {
+      match: async () => undefined,
+      put: async () => {},
+      delete: async (u) => (purged.push(typeof u === "string" ? u : u.url), true),
+    },
+  };
+  try {
+    const s = await site();
+    await seedPhotos(s);
+    await s.call("POST", "/media/cleanup");
+    assert.deepEqual(purged, [`${ORIGIN}/media/${hex(1)}.webp`]);
+  } finally {
+    delete globalThis.caches;
+  }
+});

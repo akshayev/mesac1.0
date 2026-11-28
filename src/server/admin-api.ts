@@ -176,7 +176,7 @@ async function route(
         invalidatePublicCache();
         const field = PHOTO_FIELD[entity];
         if (r.previous && r.previous[field] !== r.item[field])
-          await deletePhotoIfUnused(env, r.previous[field]);
+          await deletePhotoIfUnused(env, r.previous[field], url.origin);
       }
       return json({ item: r.item });
     }
@@ -192,7 +192,7 @@ async function route(
         fields: [],
       });
       invalidatePublicCache();
-      await deletePhotoIfUnused(env, removed[PHOTO_FIELD[entity]]);
+      await deletePhotoIfUnused(env, removed[PHOTO_FIELD[entity]], url.origin);
       return json({ deleted: true });
     }
     return null;
@@ -318,7 +318,7 @@ async function route(
       return json(counts);
     }
     if (a === "cleanup" && method === "POST") {
-      const r = await deleteUnused(env, now, minAge);
+      const r = await deleteUnused(env, url.origin, now, minAge);
       await audit({
         action: "cleanup",
         entity: "media",

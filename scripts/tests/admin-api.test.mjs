@@ -353,7 +353,7 @@ test("upload: type sniffed from bytes, size capped, stored under a random key, s
   const media = await handleServerRoute(new Request(ORIGIN + ok.data.path), env);
   assert.equal(media.status, 200);
   assert.equal(media.headers.get("content-type"), "image/webp");
-  assert.equal(media.headers.get("cache-control"), "public, max-age=604800");
+  assert.equal(media.headers.get("cache-control"), "public, max-age=3600");
   assert.equal(media.headers.get("x-content-type-options"), "nosniff");
   assert.match(media.headers.get("content-security-policy"), /sandbox/);
   assert.equal(
@@ -471,4 +471,72 @@ test("public data: snapshots without a database, D1 (visible, consented, cached 
   );
   invalidatePublicCache();
   await assert.rejects(getPublicContent("team", broken, t0));
+});
+
+/** A stand-in for the Worker Cache API (caches.default), keyed by URL. */
+function cacheShim() {
+  const store = new Map();
+  const log = [];
+  const keyOf = (r) => (typeof r === "string" ? r : r.url);
+  return {
+    store,
+    log,
+    async match(r) {
+      log.push(["match", keyOf(r)]);
+      const hit = store.get(keyOf(r));
+      return hit ? hit.clone() : undefined;
+    },
+    async put(r, res) {
+      log.push(["put", keyOf(r)]);
+      store.set(keyOf(r), res);
+    },
+    async delete(r) {
+      log.push(["delete", keyOf(r)]);
+      return store.delete(keyOf(r));
+    },
+  };
+}
+
+test("photos: 1-hour cache, served from the edge cache when present, purged when deleted or replaced", async () => {
+  const cache = cacheShim();
+  globalThis.caches = { default: cache };
+  try {
+    const { call, env } = await site();
+    let r2Reads = 0;
+    const get = env.MEDIA.get.bind(env.MEDIA);
+    env.MEDIA.get = async (k) => (r2Reads++, get(k));
+    const up = async (n) =>
+      (
+        await call("POST", "/admin/api/upload", {
+          raw: webp(100 + n),
+          headers: { "content-type": "image/webp" },
+        })
+      ).data.path;
+    const first = await up(1);
+    const key = `${ORIGIN}${first}`;
+
+    const a = await handleServerRoute(new Request(`${ORIGIN}${first}?v=1`), env);
+    assert.equal(a.headers.get("cache-control"), "public, max-age=3600");
+    assert.equal(r2Reads, 1);
+    assert.ok(cache.store.has(key), "stored under the plain photo URL");
+    const b = await handleServerRoute(new Request(`${ORIGIN}${first}`), env);
+    assert.equal(b.status, 200);
+    assert.equal(b.headers.get("content-type"), "image/webp");
+    assert.equal(r2Reads, 1, "second request served from the cache");
+
+    // Replacing the photo purges the old one; deleting the person purges the new one.
+    const person = (
+      await call("POST", "/admin/api/content/team", { body: { name: "SAMPLE", photo: first } })
+    ).data.item;
+    const second = await up(2);
+    await handleServerRoute(new Request(`${ORIGIN}${second}`), env);
+    await call("PUT", `/admin/api/content/team/${person.id}`, { body: { photo: second } });
+    assert.ok(cache.log.some(([op, u]) => op === "delete" && u === key));
+    assert.equal(cache.store.has(key), false);
+    await call("DELETE", `/admin/api/content/team/${person.id}`);
+    assert.equal(cache.store.has(`${ORIGIN}${second}`), false);
+    assert.equal((await handleServerRoute(new Request(`${ORIGIN}${second}`), env)).status, 404);
+  } finally {
+    delete globalThis.caches;
+  }
 });

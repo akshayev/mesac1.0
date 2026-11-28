@@ -66,10 +66,25 @@ export async function storeUpload(
   return { ok: true, path: `/media/${key}` };
 }
 
-/** GET /media/<key> */
+/** Browsers and Cloudflare keep a photo for at most an hour (a removed person's photo disappears quickly). */
+export const MEDIA_MAX_AGE = 3600;
+
+/** The Worker's edge cache (Cache API). Missing outside Cloudflare (local tests inject one). */
+interface EdgeCache {
+  match(request: Request | string): Promise<Response | undefined>;
+  put(request: Request | string, response: Response): Promise<void>;
+  delete(request: Request | string): Promise<boolean>;
+}
+function edgeCache(): EdgeCache | null {
+  return (globalThis as { caches?: { default?: EdgeCache } }).caches?.default ?? null;
+}
+/** One cache entry per photo, whatever query string or headers the request had. */
+const cacheUrl = (origin: string, key: string) => `${origin}/media/${key}`;
+
+/** GET /media/<key>: from the edge cache when possible, otherwise from R2 (then cached). */
 export async function serveMedia(request: Request, env: AdminEnv): Promise<Response> {
-  const path = new URL(request.url).pathname;
-  const key = mediaKey(path);
+  const url = new URL(request.url);
+  const key = mediaKey(url.pathname);
   const missing = () =>
     new Response("Not found", {
       status: 404,
@@ -78,24 +93,55 @@ export async function serveMedia(request: Request, env: AdminEnv): Promise<Respo
   if (!key || !hasMedia(env)) return missing();
   if (request.method !== "GET" && request.method !== "HEAD")
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+  const cache = edgeCache();
+  const cacheKey = cacheUrl(url.origin, key);
+  const hit = cache ? await cache.match(cacheKey) : undefined;
+  if (hit) return request.method === "HEAD" ? new Response(null, hit) : hit;
   const object = await env.MEDIA.get(key);
   if (!object) return missing();
-  const type = EXT_TYPE[key.split(".")[1]];
-  return new Response(request.method === "HEAD" ? null : object.body, {
+  const response = new Response(object.body, {
     headers: {
-      "content-type": type,
-      "cache-control": "public, max-age=604800",
+      "content-type": EXT_TYPE[key.split(".")[1]],
+      "cache-control": `public, max-age=${MEDIA_MAX_AGE}`,
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
       "cross-origin-resource-policy": "same-origin",
     },
   });
+  if (cache) {
+    try {
+      await cache.put(cacheKey, response.clone());
+    } catch {
+      /* caching is best effort */
+    }
+  }
+  return request.method === "HEAD" ? new Response(null, response) : response;
+}
+
+/**
+ * Removes photos from R2 and from this data center's edge cache. (Other data centers drop their copy
+ * within MEDIA_MAX_AGE.)
+ */
+export async function removeMedia(
+  env: AdminEnv & { MEDIA: R2Bucket },
+  keys: string[],
+  origin: string,
+) {
+  if (!keys.length) return;
+  await env.MEDIA.delete(keys.length === 1 ? keys[0] : keys);
+  const cache = edgeCache();
+  if (cache)
+    await Promise.all(keys.map((k) => cache.delete(cacheUrl(origin, k)).catch(() => false)));
 }
 
 /** Deletes an uploaded photo from R2 once no row uses it any more. Other kinds of links are left alone. */
-export async function deletePhotoIfUnused(env: AdminEnv & { DB: D1Database }, path: unknown) {
+export async function deletePhotoIfUnused(
+  env: AdminEnv & { DB: D1Database },
+  path: unknown,
+  origin: string,
+) {
   if (typeof path !== "string") return;
   const key = mediaKey(path);
   if (!key || !hasMedia(env)) return;
-  if ((await photoReferences(env.DB, path)) === 0) await env.MEDIA.delete(key);
+  if ((await photoReferences(env.DB, path)) === 0) await removeMedia(env, [key], origin);
 }
