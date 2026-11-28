@@ -41,22 +41,35 @@ const REFETCH_GAP_MS = 30_000;
 const SKEW_S = 60;
 const jwksCache = new Map<string, { keys: Jwk[]; fetchedAt: number }>();
 const keyCache = new Map<string, CryptoKey>();
+/** A failed key fetch is remembered for 30 s: requests in that window are refused without fetching again. */
+const FAILURE_TTL_MS = 30_000;
+const jwksFailures = new Map<string, number>();
 
 /** For tests. */
 export function clearJwksCache() {
   jwksCache.clear();
   keyCache.clear();
+  jwksFailures.clear();
 }
 
 async function fetchJwks(teamDomain: string, fetchFn: typeof fetch, now: number): Promise<Jwk[]> {
-  const res = await fetchFn(`https://${teamDomain}/cdn-cgi/access/certs`, {
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) throw new Error(`Access keys: HTTP ${res.status}`);
-  const body = (await res.json()) as { keys?: Jwk[] };
-  const keys = Array.isArray(body.keys) ? body.keys.filter((k) => k.kty === "RSA" && k.kid) : [];
-  jwksCache.set(teamDomain, { keys, fetchedAt: now });
-  return keys;
+  const failedAt = jwksFailures.get(teamDomain);
+  if (failedAt !== undefined && now - failedAt < FAILURE_TTL_MS)
+    throw new Error("Access keys: recent fetch failed");
+  try {
+    const res = await fetchFn(`https://${teamDomain}/cdn-cgi/access/certs`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Access keys: HTTP ${res.status}`);
+    const body = (await res.json()) as { keys?: Jwk[] };
+    const keys = Array.isArray(body.keys) ? body.keys.filter((k) => k.kty === "RSA" && k.kid) : [];
+    jwksCache.set(teamDomain, { keys, fetchedAt: now });
+    jwksFailures.delete(teamDomain);
+    return keys;
+  } catch (err) {
+    jwksFailures.set(teamDomain, now);
+    throw err;
+  }
 }
 
 async function keyFor(teamDomain: string, kid: string, deps: Required<VerifyDeps>) {

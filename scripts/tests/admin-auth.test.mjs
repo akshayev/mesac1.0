@@ -171,3 +171,39 @@ test("dev bypass: off unless the build flag is on, and only on localhost", async
     globalThis.__MESAC_DEV_ADMIN__ = false;
   }
 });
+
+test("a failed Access key fetch is remembered for 30 s: requests are refused without fetching again", async () => {
+  let calls = 0;
+  let down = true;
+  const flaky = async (url, init) => {
+    calls++;
+    if (down) throw new Error("network down");
+    return access.fetchFn(url, init);
+  };
+  const token = await access.token();
+  const t0 = Date.now();
+  assert.equal(
+    (await verifyAccessJwt(token, cfg, { fetchFn: flaky, now: t0 })).error,
+    "could not load Access keys",
+  );
+  assert.equal(calls, 1);
+  for (const dt of [1000, 15_000, 29_000])
+    assert.equal(
+      (await verifyAccessJwt(token, cfg, { fetchFn: flaky, now: t0 + dt })).error,
+      "could not load Access keys",
+    );
+  assert.equal(calls, 1, "no fetch while the failure is remembered");
+  down = false;
+  assert.ok("email" in (await verifyAccessJwt(token, cfg, { fetchFn: flaky, now: t0 + 31_000 })));
+  assert.equal(calls, 2);
+  // An HTTP error counts as a failure too.
+  clearJwksCache();
+  let n = 0;
+  const http500 = async () => {
+    n++;
+    return new Response("no", { status: 500 });
+  };
+  await verifyAccessJwt(token, cfg, { fetchFn: http500, now: t0 });
+  await verifyAccessJwt(token, cfg, { fetchFn: http500, now: t0 + 5000 });
+  assert.equal(n, 1);
+});
