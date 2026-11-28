@@ -343,23 +343,24 @@ from a cancelled form), keeps anything from the last 24 hours, and deletes after
 
 ### F1. Troubleshooting
 
-| What you see                                                     | Likely cause                                                     | Fix                                                                                                 |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Workflow fails: "… is not set"                                   | A required secret is missing                                     | Add it (reference table)                                                                            |
-| Workflow fails: "source": "fixture" / sample data                | A Drive or Sheet secret is missing or wrong                      | Check `GOOGLE_API_KEY`, `DRIVE_ROOT_ID`, the `SHEET_*_CSV` links                                    |
-| Workflow fails: "less than half"                                 | Many files or rows disappeared                                   | If on purpose: Run workflow with **allow_shrink** ticked; otherwise check the Drive sharing / Sheet |
-| Workflow fails at "Check which optional features are configured" | A feature is only partly set up, or a test key is used           | Read the message; set all values of that feature, or none                                           |
-| "render-wrangler: D1_DATABASE_ID is not a D1 database id"        | Typo in the secret                                               | Paste the Database ID again                                                                         |
-| "refusing to deploy the dashboard without Access settings"       | `CF_ACCESS_TEAM_DOMAIN` / `CF_ACCESS_AUD` missing                | B4                                                                                                  |
-| "Apply database migrations" fails with a permission error        | Token lacks D1 permission                                        | B5                                                                                                  |
-| `/admin` is "page not found"                                     | `D1_DATABASE_ID` not set, or not deployed since                  | Set it, run the workflow                                                                            |
-| "Not signed in" / "Sign-in could not be verified"                | Not behind Access (workers.dev), or AUD from another application | Use the custom domain; copy the AUD of `MESAC admin`                                                |
-| "This email is not on the admin list"                            | Access let them in, the dashboard does not know them             | Add them in Admins                                                                                  |
-| "Photo storage (R2) is not set up"                               | `R2_BUCKET_NAME` not set                                         | B3, or use photo links                                                                              |
-| People see "The spam check did not pass"                         | Turnstile hostname or secret wrong                               | Check the widget's hostnames and `TURNSTILE_SECRET_KEY`                                             |
-| "GitHub did not accept the saved token"                          | `PAPERS_REFRESH_TOKEN` expired or revoked                        | D4 step 4                                                                                           |
-| Backup run fails: "BACKUP_PASSPHRASE is not set"                 | Secret missing or shorter than 20 characters                     | D1                                                                                                  |
-| A change does not show on the site                               | Pages are cached for up to a minute; Sheet edits need a rebuild  | Wait, or run the workflow                                                                           |
+| What you see                                                                                               | Likely cause                                                     | Fix                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workflow fails: "… is not set"                                                                             | A required secret is missing                                     | Add it (reference table)                                                                                                                                                   |
+| Workflow fails: "source": "fixture" / sample data                                                          | A Drive or Sheet secret is missing or wrong                      | Check `GOOGLE_API_KEY`, `DRIVE_ROOT_ID`, the `SHEET_*_CSV` links                                                                                                           |
+| Workflow fails: "less than half"                                                                           | Many files or rows disappeared                                   | If on purpose: Run workflow with **allow_shrink** ticked; otherwise check the Drive sharing / Sheet                                                                        |
+| Workflow fails at "Check which optional features are configured"                                           | A feature is only partly set up, or a test key is used           | Read the message; set all values of that feature, or none                                                                                                                  |
+| "render-wrangler: D1_DATABASE_ID is not a D1 database id"                                                  | Typo in the secret                                               | Paste the Database ID again                                                                                                                                                |
+| "refusing to deploy the dashboard without Access settings"                                                 | `CF_ACCESS_TEAM_DOMAIN` / `CF_ACCESS_AUD` missing                | B4                                                                                                                                                                         |
+| "Apply database migrations" fails with a permission error                                                  | Token lacks D1 permission                                        | B5                                                                                                                                                                         |
+| `/admin` is "page not found"                                                                               | `D1_DATABASE_ID` not set, or not deployed since                  | Set it, run the workflow                                                                                                                                                   |
+| "Not signed in" / "Sign-in could not be verified"                                                          | Not behind Access (workers.dev), or AUD from another application | Use the custom domain; copy the AUD of `MESAC admin`                                                                                                                       |
+| "This email is not on the admin list"                                                                      | Access let them in, the dashboard does not know them             | Add them in Admins                                                                                                                                                         |
+| "Photo storage (R2) is not set up"                                                                         | `R2_BUCKET_NAME` not set                                         | B3, or use photo links                                                                                                                                                     |
+| People see "The spam check did not pass"                                                                   | Turnstile hostname or secret wrong                               | Check the widget's hostnames and `TURNSTILE_SECRET_KEY`                                                                                                                    |
+| "GitHub did not accept the saved token"                                                                    | `PAPERS_REFRESH_TOKEN` expired or revoked                        | D4 step 4                                                                                                                                                                  |
+| Backup run fails: "BACKUP_PASSPHRASE is not set"                                                           | Secret missing or shorter than 20 characters                     | D1                                                                                                                                                                         |
+| A page is blank or half-broken after an update, and the browser console mentions "Content Security Policy" | The site's security policy blocks something new                  | Add the GitHub **variable** `CSP_MODE` = `off`, run the workflow, and ask a developer to fix the policy (`scripts/lib/csp.mjs`); then delete the variable and run it again |
+| A change does not show on the site                                                                         | Pages are cached for up to a minute; Sheet edits need a rebuild  | Wait, or run the workflow                                                                                                                                                  |
 
 ### F2. Glossary
 
@@ -386,33 +387,34 @@ from a cancelled form), keeps anything from the last 24 hours, and deletes after
 
 Names must be typed exactly. "Worker (automatic)" means the workflow sets it on the Worker; you do not create it.
 
-| Name                          | Kind               | Where it comes from                | Needed for                                    |
-| ----------------------------- | ------------------ | ---------------------------------- | --------------------------------------------- |
-| `GOOGLE_API_KEY`              | GitHub secret      | A2                                 | Part A (required)                             |
-| `DRIVE_ROOT_ID`               | GitHub secret      | A1                                 | Part A (required)                             |
-| `SHEET_TEAM_CSV`              | GitHub secret      | A3                                 | Part A (required; optional in dashboard mode) |
-| `SHEET_ACHIEVEMENTS_CSV`      | GitHub secret      | A3                                 | Part A (as above)                             |
-| `SHEET_PLACEMENTS_CSV`        | GitHub secret      | A3                                 | Part A (as above)                             |
-| `SHEET_ALUMNI_CSV`            | GitHub secret      | A3                                 | Part A (as above)                             |
-| `SHEET_SETTINGS_CSV`          | GitHub secret      | A3                                 | Part A (as above)                             |
-| `VITE_REPORT_FORM_URL`        | GitHub secret      | A4                                 | Part A (required name; may be empty)          |
-| `VITE_REPORT_FORM_FILE_ENTRY` | GitHub secret      | A4                                 | Part A (required name; may be empty)          |
-| `SITE_URL`                    | GitHub secret      | A7                                 | Part A (required)                             |
-| `CLOUDFLARE_API_TOKEN`        | GitHub secret      | A5, B5                             | Part A (required)                             |
-| `CLOUDFLARE_ACCOUNT_ID`       | GitHub secret      | A5                                 | Part A (required)                             |
-| `D1_DATABASE_ID`              | GitHub secret      | B2                                 | Part B (switches the dashboard on)            |
-| `R2_BUCKET_NAME`              | GitHub secret      | B3                                 | Part B (optional)                             |
-| `CF_ACCESS_TEAM_DOMAIN`       | GitHub secret      | B4                                 | Part B                                        |
-| `CF_ACCESS_AUD`               | GitHub secret      | B4                                 | Part B                                        |
-| `ADMIN_BOOTSTRAP_EMAILS`      | GitHub secret      | B6                                 | Part B (first deploy only; then delete)       |
-| `TURNSTILE_SITE_KEY`          | GitHub variable    | C1                                 | Part C                                        |
-| `TURNSTILE_SECRET_KEY`        | GitHub secret      | C1                                 | Part C                                        |
-| `SUBMISSION_SALT`             | GitHub secret      | C2                                 | Part C                                        |
-| `BACKUP_PASSPHRASE`           | GitHub secret      | D1                                 | Part D backups                                |
-| `PAPERS_REFRESH_TOKEN`        | GitHub secret      | D4                                 | Part D refresh button (optional)              |
-| `GITHUB_DISPATCH_TOKEN`       | Worker (automatic) | copied from `PAPERS_REFRESH_TOKEN` | Part D refresh button                         |
-| `GITHUB_REPO`                 | Worker (automatic) | this repository's name             | Part D refresh button / link                  |
-| `GITHUB_WORKFLOW_FILE`        | Worker (automatic) | `deploy.yml`                       | Part D refresh button / link                  |
+| Name                          | Kind               | Where it comes from                | Needed for                                              |
+| ----------------------------- | ------------------ | ---------------------------------- | ------------------------------------------------------- |
+| `GOOGLE_API_KEY`              | GitHub secret      | A2                                 | Part A (required)                                       |
+| `DRIVE_ROOT_ID`               | GitHub secret      | A1                                 | Part A (required)                                       |
+| `SHEET_TEAM_CSV`              | GitHub secret      | A3                                 | Part A (required; optional in dashboard mode)           |
+| `SHEET_ACHIEVEMENTS_CSV`      | GitHub secret      | A3                                 | Part A (as above)                                       |
+| `SHEET_PLACEMENTS_CSV`        | GitHub secret      | A3                                 | Part A (as above)                                       |
+| `SHEET_ALUMNI_CSV`            | GitHub secret      | A3                                 | Part A (as above)                                       |
+| `SHEET_SETTINGS_CSV`          | GitHub secret      | A3                                 | Part A (as above)                                       |
+| `VITE_REPORT_FORM_URL`        | GitHub secret      | A4                                 | Part A (required name; may be empty)                    |
+| `VITE_REPORT_FORM_FILE_ENTRY` | GitHub secret      | A4                                 | Part A (required name; may be empty)                    |
+| `SITE_URL`                    | GitHub secret      | A7                                 | Part A (required)                                       |
+| `CLOUDFLARE_API_TOKEN`        | GitHub secret      | A5, B5                             | Part A (required)                                       |
+| `CLOUDFLARE_ACCOUNT_ID`       | GitHub secret      | A5                                 | Part A (required)                                       |
+| `D1_DATABASE_ID`              | GitHub secret      | B2                                 | Part B (switches the dashboard on)                      |
+| `R2_BUCKET_NAME`              | GitHub secret      | B3                                 | Part B (optional)                                       |
+| `CF_ACCESS_TEAM_DOMAIN`       | GitHub secret      | B4                                 | Part B                                                  |
+| `CF_ACCESS_AUD`               | GitHub secret      | B4                                 | Part B                                                  |
+| `ADMIN_BOOTSTRAP_EMAILS`      | GitHub secret      | B6                                 | Part B (first deploy only; then delete)                 |
+| `TURNSTILE_SITE_KEY`          | GitHub variable    | C1                                 | Part C                                                  |
+| `CSP_MODE`                    | GitHub variable    | F1 (emergency only)                | Leave unset; `off` disables the Content-Security-Policy |
+| `TURNSTILE_SECRET_KEY`        | GitHub secret      | C1                                 | Part C                                                  |
+| `SUBMISSION_SALT`             | GitHub secret      | C2                                 | Part C                                                  |
+| `BACKUP_PASSPHRASE`           | GitHub secret      | D1                                 | Part D backups                                          |
+| `PAPERS_REFRESH_TOKEN`        | GitHub secret      | D4                                 | Part D refresh button (optional)                        |
+| `GITHUB_DISPATCH_TOKEN`       | Worker (automatic) | copied from `PAPERS_REFRESH_TOKEN` | Part D refresh button                                   |
+| `GITHUB_REPO`                 | Worker (automatic) | this repository's name             | Part D refresh button / link                            |
+| `GITHUB_WORKFLOW_FILE`        | Worker (automatic) | `deploy.yml`                       | Part D refresh button / link                            |
 
 ---
 

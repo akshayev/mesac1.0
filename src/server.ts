@@ -5,6 +5,7 @@ import { renderErrorPage } from "./lib/error-page";
 import { getEnv } from "./server/env";
 import { isAdminPath, withAdminHeaders } from "./server/http";
 import { handleServerRoute } from "./server/routes";
+import { newNonce, withNonce, withSecurityHeaders } from "./server/headers";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -47,40 +48,33 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-// public/_headers only applies to static files; pages rendered by this Worker need the same headers.
-const SECURITY_HEADERS: Record<string, string> = {
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "strict-origin-when-cross-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
-  "x-frame-options": "SAMEORIGIN",
-};
-
-function withSecurityHeaders(response: Response): Response {
-  const headers = new Headers(response.headers);
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
-    if (!headers.has(name)) headers.set(name, value);
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const url = new URL(request.url);
+    const workerEnv = getEnv(request);
+    const nonce = newNonce();
+    const headerOpts = {
+      nonce,
+      https: url.protocol === "https:",
+      // Emergency switch (Worker variable): drops only the Content-Security-Policy header.
+      cspOff:
+        String(workerEnv.CSP_MODE ?? "")
+          .trim()
+          .toLowerCase() === "off",
+    };
     try {
-      // /admin/api/* and /media/* are answered here, before the React app (src/server/routes.ts).
-      const own = await handleServerRoute(request, getEnv(request));
-      if (own) return withSecurityHeaders(own);
+      // /admin/api/*, /media/* and the alumni form endpoint are answered here (src/server/routes.ts).
+      const own = await handleServerRoute(request, workerEnv);
+      if (own) return withSecurityHeaders(own, headerOpts);
 
       const handler = await getServerEntry();
       const response = await normalizeCatastrophicSsrResponse(
-        await handler.fetch(request, env, ctx),
+        // The router reads the nonce from this header and puts it on the framework's inline scripts.
+        await handler.fetch(withNonce(request, nonce), env, ctx),
       );
       // Dashboard pages (and their 404 when the dashboard is off): never cached, indexed or framed.
-      const isAdmin = isAdminPath(new URL(request.url).pathname);
-      return withSecurityHeaders(isAdmin ? withAdminHeaders(response) : response);
+      const isAdmin = isAdminPath(url.pathname);
+      return withSecurityHeaders(isAdmin ? withAdminHeaders(response) : response, headerOpts);
     } catch (error) {
       console.error(error);
       return withSecurityHeaders(
@@ -88,6 +82,7 @@ export default {
           status: 500,
           headers: { "content-type": "text/html; charset=utf-8" },
         }),
+        headerOpts,
       );
     }
   },

@@ -30,7 +30,31 @@ export function bucketName(raw) {
  * Returns { config, changed, errors, warnings }. `errors` must stop a deploy; without D1_DATABASE_ID the
  * config is returned untouched (Sheet mode).
  */
-export function renderDeployConfig(base, env, { migrationsDir }) {
+export function renderDeployConfig(base, env, opts) {
+  const result = renderAdminConfig(base, env, opts);
+  // Emergency switch for the Content-Security-Policy (GitHub variable CSP_MODE=off), in any mode.
+  const mode = String(env.CSP_MODE ?? "")
+    .trim()
+    .toLowerCase();
+  if (mode && mode !== "off") result.errors.push('CSP_MODE may only be "off" (or not set).');
+  if (result.errors.length) return result;
+  const vars = { ...(result.config.vars ?? {}) };
+  const hadMode = "CSP_MODE" in vars;
+  delete vars.CSP_MODE;
+  if (mode === "off") {
+    vars.CSP_MODE = "off";
+    result.warnings.push("CSP_MODE=off: pages are served without a Content-Security-Policy.");
+  }
+  if (mode === "off" || hadMode) {
+    const config = { ...result.config };
+    if (Object.keys(vars).length) config.vars = vars;
+    else delete config.vars;
+    return { ...result, config, changed: true };
+  }
+  return result;
+}
+
+function renderAdminConfig(base, env, { migrationsDir }) {
   const errors = [];
   const warnings = [];
   const raw = (k) => String(env[k] ?? "").trim();

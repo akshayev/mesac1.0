@@ -81,8 +81,14 @@ function deploy() {
     return;
   }
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+  const parts = [
+    config.d1_databases && "DB",
+    config.r2_buckets && "MEDIA",
+    config.vars?.CF_ACCESS_AUD && "Access",
+    config.vars?.CSP_MODE && "CSP_MODE=off",
+  ].filter(Boolean);
   console.log(
-    `render-wrangler: admin mode -> DB${config.r2_buckets ? ", MEDIA" : ""}${config.vars?.CF_ACCESS_AUD ? ", Access" : ""} added to .output/server/wrangler.json`,
+    `render-wrangler: ${config.d1_databases ? "admin mode" : "Sheet mode"} -> ${parts.join(", ")} in .output/server/wrangler.json`,
   );
 }
 

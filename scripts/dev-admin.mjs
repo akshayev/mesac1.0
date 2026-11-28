@@ -53,6 +53,7 @@ run("npx", [
     "GITHUB_WORKFLOW_FILE",
     "GITHUB_DISPATCH_TOKEN",
     "MEDIA_CLEANUP_MIN_AGE_HOURS",
+    "CSP_MODE",
   ]
     .filter((k) => process.env[k])
     .flatMap((k) => ["--var", `${k}:${process.env[k]}`]),

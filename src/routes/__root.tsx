@@ -14,6 +14,7 @@ import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 import { AppLoaderProvider } from "../context/AppLoaderContext";
 import { loadSettings } from "../data/site";
+import { THEME_SCRIPT } from "../lib/theme-script";
 
 function NotFoundComponent() {
   return (
@@ -109,19 +110,8 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  localStorage.setItem('mesac-theme', 'dark');
-                  document.documentElement.classList.add('dark');
-                  document.documentElement.classList.remove('light');
-                } catch(e) {}
-              })();
-            `,
-          }}
-        />
+        {/* Allowed by its SHA-256 hash in the Content-Security-Policy (scripts/csp.mjs). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <HeadContent />
       </head>
       <body suppressHydrationWarning>

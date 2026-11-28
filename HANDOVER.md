@@ -311,9 +311,10 @@ variable) only for the optional features in [docs/OWNERS-START-HERE.md](docs/OWN
 
 Not secret (the value ends up in the web page). GitHub → **Settings → Secrets and variables → Actions → Variables tab → New repository variable**.
 
-| Variable             | What it is                                                                                                                                  | Where to get it                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `TURNSTILE_SITE_KEY` | **Dashboard only.** Site Key of the Turnstile spam check; with the two secrets above it switches on the public alumni form (`/alumni/join`) | Cloudflare → Turnstile → `MESAC alumni form` → Site Key |
+| Variable             | What it is                                                                                                                                                 | Where to get it                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `TURNSTILE_SITE_KEY` | **Dashboard only.** Site Key of the Turnstile spam check; with the two secrets above it switches on the public alumni form (`/alumni/join`)                | Cloudflare → Turnstile → `MESAC alumni form` → Site Key                                         |
+| `CSP_MODE`           | Emergency switch only. `off` serves pages without the Content-Security-Policy (if a page breaks because the policy blocks something). Leave unset normally | Type `off`; delete the variable to switch the policy back on (docs/OWNERS-START-HERE.md Part F) |
 
 ### Address of the site (`SITE_URL`)
 

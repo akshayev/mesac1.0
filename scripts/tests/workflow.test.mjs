@@ -183,7 +183,7 @@ test("HANDOVER lists exactly the secrets and variables the workflow reads", () =
   const vars = [...varsTable.matchAll(/^\| `([A-Z0-9_]+)`/gm)].map((m) => m[1]);
   const usedVars = new Set([...text.matchAll(/vars\.([A-Z0-9_]+)/g)].map((m) => m[1]));
   assert.deepEqual(vars.sort(), [...usedVars].sort());
-  assert.deepEqual([...usedVars], ["TURNSTILE_SITE_KEY"]);
+  assert.deepEqual([...usedVars].sort(), ["CSP_MODE", "TURNSTILE_SITE_KEY"]);
 });
 
 test(

@@ -128,6 +128,8 @@ jobs:
           CF_ACCESS_AUD: ${{ secrets.CF_ACCESS_AUD }}
           # Public alumni form (public value, a GitHub variable): added to the Worker's vars, and to the sitemap
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          # Emergency switch: CSP_MODE=off (a GitHub variable) serves pages without a Content-Security-Policy
+          CSP_MODE: ${{ vars.CSP_MODE }}
           # Papers refresh button: which repository/workflow the dashboard starts (not secret)
           REFRESH_REPO: ${{ github.repository }}
           REFRESH_WORKFLOW_FILE: deploy.yml
