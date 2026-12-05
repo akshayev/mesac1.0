@@ -1,4 +1,4 @@
-/** One content list (team, achievements, placements or alumni): search, show/hide, reorder, edit, delete. */
+/** One content list (team, achievements, ..., labs): search, show/hide, reorder, edit, delete. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Search } from "lucide-react";
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -6,13 +6,6 @@ import type { EntityDef } from "@/shared/entities";
 import { api, errorText, type Me } from "./api";
 import { EntityForm, type Item } from "./EntityForm";
 import { BTN, BTN_PRIMARY, CARD, ConfirmButton, INPUT, Notice } from "./ui";
-
-const PHOTO: Record<string, string> = {
-  team: "photo",
-  achievements: "image",
-  placements: "photo",
-  alumni: "photo",
-};
 
 export function ContentSection({ def, me }: { def: EntityDef; me: Me }) {
   const [items, setItems] = useState<Item[] | null>(null);
@@ -126,7 +119,7 @@ export function ContentSection({ def, me }: { def: EntityDef; me: Me }) {
                 <div className="flex items-start gap-3">
                   <PersonAvatar
                     name={label(it)}
-                    photo={String(it[PHOTO[def.name]] ?? "")}
+                    photo={def.photoField ? String(it[def.photoField] ?? "") : ""}
                     className="h-12 w-12 shrink-0 rounded-xl border border-border/80"
                   />
                   <div className="min-w-0 flex-1">

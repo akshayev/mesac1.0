@@ -1,18 +1,23 @@
 /**
- * Photo picker: shrinks the chosen image in the browser (max 600 px, WebP, at most 300 KB) and uploads it.
- * A link (https, Google Drive, people/name.webp) can also be typed instead.
+ * Photo picker: shrinks the chosen image in the browser and uploads it. Normal photos: max 600 px, at most
+ * 300 KB. The home page background (profile "hero"): max 1600 px, at most 400 KB; the server accepts the
+ * larger size only for that setting. A link (https, Google Drive, people/name.webp) can also be typed.
  */
 import { useRef, useState } from "react";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { api, errorText } from "./api";
 import { BTN, INPUT } from "./ui";
 
-const MAX_SIDE = 600;
-const MAX_BYTES = 300 * 1024;
+export type PhotoProfile = "photo" | "hero";
+const PROFILES: Record<PhotoProfile, { side: number; bytes: number }> = {
+  photo: { side: 600, bytes: 300 * 1024 },
+  hero: { side: 1600, bytes: 400 * 1024 },
+};
 
-async function shrink(file: File): Promise<Blob> {
+async function shrink(file: File, profile: PhotoProfile): Promise<Blob> {
+  const { side, bytes } = PROFILES[profile];
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -26,9 +31,11 @@ async function shrink(file: File): Promise<Blob> {
     let blob = await toBlob("image/webp", quality);
     // Older browsers ignore WebP and return PNG: use JPEG there.
     if (blob && blob.type !== "image/webp") blob = await toBlob("image/jpeg", quality);
-    if (blob && blob.size <= MAX_BYTES) return blob;
+    if (blob && blob.size <= bytes) return blob;
   }
-  throw new Error("This photo is still larger than 300 KB after shrinking. Try another one.");
+  throw new Error(
+    `This photo is still larger than ${bytes / 1024} KB after shrinking. Try another one.`,
+  );
 }
 
 export function PhotoField({
@@ -38,6 +45,7 @@ export function PhotoField({
   onChange,
   uploads,
   describedBy,
+  profile = "photo",
 }: {
   id: string;
   name: string;
@@ -45,6 +53,7 @@ export function PhotoField({
   onChange: (v: string) => void;
   uploads: boolean;
   describedBy?: string;
+  profile?: PhotoProfile;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -55,8 +64,9 @@ export function PhotoField({
     setError("");
     setBusy(true);
     try {
-      const blob = await shrink(file);
-      const { path } = await api<{ path: string }>("POST", "/upload", blob);
+      const blob = await shrink(file, profile);
+      const query = profile === "hero" ? "?profile=hero" : "";
+      const { path } = await api<{ path: string }>("POST", `/upload${query}`, blob);
       onChange(path);
     } catch (err) {
       setError(errorText(err));

@@ -1,8 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ENTITIES, isEntityName } from "@/shared/entities";
-import { SECTIONS, useMe } from "@/components/admin/context";
+import { isPageSection, SECTIONS, useMe } from "@/components/admin/context";
 import { ContentSection } from "@/components/admin/ContentSection";
-import { SettingsSection } from "@/components/admin/SettingsSection";
+import { PageSection, SettingsSection } from "@/components/admin/SettingsSection";
 import { AdminsSection } from "@/components/admin/AdminsSection";
 import { ActivitySection } from "@/components/admin/ActivitySection";
 import { SubmissionsSection } from "@/components/admin/SubmissionsSection";
@@ -29,6 +29,7 @@ function AdminSection() {
   let body;
   if (isEntityName(section))
     body = <ContentSection key={section} def={ENTITIES[section]} me={me} />;
+  else if (isPageSection(section)) body = <PageSection key={section} me={me} page={section} />;
   else if (section === "settings") body = <SettingsSection me={me} />;
   else if (section === "submissions")
     body = me.submissions ? (

@@ -1,4 +1,4 @@
-/** Create / edit form for one team member, achievement, placement or alumnus. */
+/** Create / edit form for one item of a content list (team member, achievement, ..., laboratory). */
 import { useId, useState, type FormEvent } from "react";
 import type { EntityDef, FieldDef } from "@/shared/entities";
 import { ApiError, api, errorText, type Me } from "./api";
@@ -9,7 +9,12 @@ export type Item = Record<string, string | number | boolean | null> & { id: stri
 
 function initialValues(def: EntityDef, item?: Item) {
   const v: Record<string, string> = {};
-  for (const f of def.fields) v[f.name] = item ? String(item[f.name] ?? "") : "";
+  for (const f of def.fields)
+    v[f.name] = item
+      ? String(item[f.name] ?? "")
+      : f.kind === "choice"
+        ? (f.options?.[0]?.value ?? "")
+        : "";
   return v;
 }
 
@@ -79,6 +84,16 @@ export function EntityForm({
     switch (f.kind) {
       case "longtext":
         return <textarea {...common} rows={5} onChange={(e) => set(f.name, e.target.value)} />;
+      case "choice":
+        return (
+          <select {...common} onChange={(e) => set(f.name, e.target.value)}>
+            {f.options?.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        );
       case "photo":
         return (
           <PhotoField
