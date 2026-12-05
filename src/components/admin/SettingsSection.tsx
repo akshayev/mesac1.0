@@ -191,7 +191,7 @@ function SettingsForm({ me, group }: { me: Me; group: SettingGroup }) {
       )}
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
       <button type="submit" className={BTN_PRIMARY} disabled={busy || !saved}>
-        {busy ? "Saving…" : "Save"}
+        {busy ? "Saving…" : group === "general" ? "Save settings" : "Save texts"}
       </button>
     </form>
   );

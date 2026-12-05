@@ -159,19 +159,28 @@ Create this tab with its header row even before anyone has agreed: the `SHEET_AL
 
 ### `settings`
 
-Two columns, `key` and `value`. An empty value (or a missing key) simply hides that item on the site.
+Two columns, `key` and `value`. An empty value (or a missing key) either hides that item or shows the built-in text;
+the table says which. Long texts: a blank line starts a new paragraph. Everything is shown as plain text (no HTML,
+formatting or links).
 
-| key                                              | what it does                                                                                                         |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `hero_title`, `hero_subtitle`                    | Home page headline and sentence under it                                                                             |
-| `stat_members`, `stat_papers`, `stat_placements` | The three numbers on the home page. Add `stat_members_label` etc. to rename them                                     |
-| `contact_email`                                  | Shown on the Contact page and used for the "report a problem" email                                                  |
-| `contact_phone`                                  | The phone number. **Never hard-code a number in the code**; only this key                                            |
-| `instagram_url`, `linkedin_url`                  | Social buttons (contact page and footer)                                                                             |
-| `report_form_url`, `report_form_file_entry`      | Google Form for reporting wrong files, and the form field that receives the file name (looks like `entry.123456789`) |
-| `placement_brochure_url`                         | Adds a "Placement brochure" button on Placements                                                                     |
-| `announcement_text`, `announcement_link`         | The banner under the home hero (link can be `/archive` or a full address)                                            |
-| `footer_text`                                    | Extra line in the footer                                                                                             |
+| key                                                                                 | what it does                                                                                                         |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `hero_title`, `hero_subtitle`                                                       | Home page headline and sentence under it                                                                             |
+| `stat_members`, `stat_papers`, `stat_placements`                                    | The three numbers on the home page. Add `stat_members_label` etc. to rename them                                     |
+| `contact_email`                                                                     | Shown on the Contact page and used for the "report a problem" email                                                  |
+| `contact_phone`                                                                     | The phone number. **Never hard-code a number in the code**; only this key                                            |
+| `instagram_url`, `linkedin_url`                                                     | Social buttons (contact page and footer)                                                                             |
+| `report_form_url`, `report_form_file_entry`                                         | Google Form for reporting wrong files, and the form field that receives the file name (looks like `entry.123456789`) |
+| `placement_brochure_url`                                                            | Adds a "Placement brochure" button on Placements                                                                     |
+| `announcement_text`, `announcement_link`                                            | The banner under the home hero (link can be `/archive` or a full address)                                            |
+| `footer_text`                                                                       | Extra line in the footer                                                                                             |
+| `hero_badge`, `hero_image`, `hero_image_alt`                                        | Home page: the small badge, the background photo and its description. Empty: the built-in text / photo               |
+| `hero_cta1_label`, `hero_cta1_link` (and `cta2`)                                    | Home page buttons. **An empty label hides that button**; an empty link means `/archive` (button 1) or `/team` (2)    |
+| `about_intro`, `about_objectives`                                                   | About page history text and objectives (one per paragraph). Empty: the built-in text                                 |
+| `patron_name`, `patron_title`, `patron_photo`, `patron_photo_alt`, `patron_message` | About page patron card. Empty: built-in name and position, an icon instead of a photo, no message                    |
+| `dept_name`, `dept_established`, `dept_summary`, `dept_vision`, `dept_mission`      | Department page texts (mission: one point per paragraph). Empty: the built-in text                                   |
+| `contact_address`, `contact_map_url`                                                | Contact page address and map. The map must be a `https://www.google.com/maps/embed?...` link. Empty: built-in        |
+| `privacy_body`                                                                      | Extra notes after the fixed sections of the Privacy page (dashboard: admins only). Empty: none                       |
 
 ### Photos
 
@@ -376,6 +385,12 @@ dashboard's **Submissions** screen). The database is backed up weekly, encrypted
   [docs/OWNERS-START-HERE.md](docs/OWNERS-START-HERE.md) Parts B–E.
 - **How it works and why it is safe:** [docs/ADMIN-ARCHITECTURE.md](docs/ADMIN-ARCHITECTURE.md).
 - **Once it is on, edit in the dashboard, not the Sheet:** public pages read the database.
+- **Page texts:** the dashboard also edits the hero section, the About page (texts, patron, activity cards), the
+  Department page (texts, programs, laboratories), the Contact address and map, and extra Privacy notes, in the
+  **Home page / About page / Department page / Contact & privacy** sections. On the first deploy they are filled with
+  the text the site shows today (`src/data/page-defaults.json`, copied once, never overwritten). Under each box it says
+  what an empty box does. The **Admin login** link at the bottom of the Contact page leads to `/admin` (it appears only
+  when the dashboard is on).
 - Alumni: nobody is shown without consent (the consent box, or the form's consent wording), and form entries are
   approved only after the reviewer confirms them with the person. Removal requests:
   `/alumni/remove` explains how (by email); act within 48 hours.

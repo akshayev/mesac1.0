@@ -33,7 +33,7 @@ The MESAC site can run in two modes. The switch is one GitHub secret, `D1_DATABA
                D1 (content, settings, admins, activity log)     R2 (uploaded photos)
 
  GitHub Actions (nightly, on push to main, or "Run workflow")
-   tests ► build (+ wrangler config) ► check:deploy ► [D1 migrations ► first admins] ► deploy
+   tests ► build (+ wrangler config) ► check:deploy ► [D1 migrations ► first admins ► page content] ► deploy
 ```
 
 ## What lives where
@@ -69,8 +69,16 @@ The MESAC site can run in two modes. The switch is one GitHub secret, `D1_DATABA
   also get a short label (their content is public anyway); alumni and admin entries never do, so no alumni name,
   email or phone is ever written to the log.
 - **Photos.** The browser shrinks them (max 600 px WebP). The server accepts only JPEG, PNG or WebP, checked from the
-  file's first bytes, at most 300 KB, under a random 128-bit name. They are served with `nosniff` and a sandboxing
-  content policy. A photo is deleted when the last row using it is deleted or changed.
+  file's first bytes, at most 300 KB, under a random 128-bit name. The home page background (`hero_image`) alone may
+  be 1600 px / 400 KB (`/admin/api/upload?profile=hero`); the size is checked again when a photo is saved into a field,
+  so a large upload cannot be used anywhere else. They are served with `nosniff` and a sandboxing content policy. A
+  photo is deleted when the last row or photo setting using it is deleted or changed.
+- **Page texts** (hero, About, Department, Contact, Privacy notes) are rows in `settings`; the activity cards,
+  programs and laboratories are tables (`migrations/0004_page_content.sql`). Long texts are rendered as React text
+  nodes split into paragraphs (`src/components/Paragraphs.ts`): no HTML, markdown or links. The map link must parse
+  as `https://www.google.com/maps/embed` (checked on save and again before it reaches the iframe). `privacy_body` is
+  admin-only, enforced by the server. The built-in content is copied in once by `scripts/seed-page-content.mjs`
+  (deploy) and never overwrites anything.
 - **Headers.** Everything under `/admin` is `no-store`, `noindex` and cannot be framed. `robots.txt` disallows `/admin`.
 - **Local development** has a sign-in shortcut (`ADMIN_DEV_EMAIL`) that works only in a special build (`dev:admin`,
   output in `.output-dev`) and only on `localhost`. Normal builds remove it completely. A test proves this, and the

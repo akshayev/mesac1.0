@@ -163,8 +163,9 @@ mode the deploy no longer fails on Sheet problems.
 
 ### B7. First deploy and first admin
 
-1. Run **Build and deploy**. New steps: **Apply database migrations** (creates the tables) and **Add the first admins
-   (only while the admin list is empty)**.
+1. Run **Build and deploy**. New steps: **Apply database migrations** (creates the tables), **Add the first admins
+   (only while the admin list is empty)** and **Add the built-in page content (only where missing)** (copies today's page
+   texts, activity cards, programs and laboratories into the database once; it never overwrites edits).
 2. When it is green, **delete `ADMIN_BOOTSTRAP_EMAILS`**. It never adds anyone again once an admin exists, but there is no
    reason to keep it.
 3. Open `https://<your domain>/admin`, enter your email and the code. You should see your email and the role `admin`.
@@ -190,12 +191,32 @@ From now on **edit in the dashboard**: public pages read the database, and Sheet
 - [ ] An alumnus cannot be shown without the consent box.
 - [ ] Settings → change the footer line, check the site, change it back. Activity lists the changes.
 - [ ] `/robots.txt` contains `Disallow: /admin`.
+- [ ] Contact page → **Admin login** (small link at the bottom) opens the code screen.
+- [ ] Home page section → change the badge, check `/`, change it back.
 
 ### B10. Adding or removing an admin
 
 An email needs **both**: the Access policy (B4 step 4) **and** the dashboard's **Admins** screen (role `editor` or
 `admin`). Editors edit content; admins also manage admins, delete alumni permanently and clean unused photos. To remove
 someone, deactivate them in Admins (immediate), then remove them from the policy. The last active admin cannot be removed.
+
+### B10a. Editing the pages: what an empty box does
+
+The **Home page**, **About page**, **Department page** and **Contact & privacy** sections edit the texts that used to be
+written in the code, plus three lists (About: activity cards; Department: programs and laboratories).
+
+- **Empty box = the built-in text.** For almost every box, clearing it brings back the text the site was built with
+  (shown in grey inside the empty box). Under each box it says exactly what empty means.
+- **Exception: the two home page button labels.** An empty label **hides** that button. Type a label to show it again.
+- **Long texts** (history, objectives, summary, vision, mission, address, privacy notes): a blank line starts a new
+  paragraph. Everything is shown as plain text: HTML, formatting and links are shown as typed, never run. Limits: 2000
+  characters (privacy notes: 6000).
+- **Privacy notes:** only the `admin` role can change them (editors see them read-only). The fixed privacy sections
+  stay in the code because they must match what the site really does.
+- **Map:** in Google Maps choose Share → Embed a map, and copy only the `https://www.google.com/maps/embed?...` address
+  from the code it shows. Any other link is refused.
+- **Home page background photo:** resized in your browser to at most 1600 px and 400 KB. All other photos: 600 px,
+  300 KB.
 
 ### B11. Going back to Sheet mode
 
