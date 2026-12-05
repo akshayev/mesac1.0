@@ -5,7 +5,10 @@ import { PageHero } from "@/components/PageHero";
 import { Layout } from "@/components/Layout";
 import { Reveal } from "@/components/Reveal";
 import { InstagramIcon } from "@/components/InstagramIcon";
-import { useSettings } from "@/data/site";
+import { usePageText, useSettings } from "@/data/site";
+import { fetchAdminEnabled } from "@/data/content";
+import pageDefaults from "@/data/page-defaults.json";
+import { mapEmbedUrl } from "../../scripts/lib/validate.mjs";
 import {
   Mail,
   Phone,
@@ -21,6 +24,8 @@ import {
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/contact")({
+  // Only to decide whether to show the small "Admin login" link (the dashboard exists only with D1).
+  loader: () => fetchAdminEnabled(),
   head: () =>
     pageHead({
       title: "Contact Us & Location — MESAC CUSAT",
@@ -36,6 +41,10 @@ const linkCard =
 
 function ContactPage() {
   const settings = useSettings();
+  const text = usePageText();
+  const { enabled: adminEnabled } = Route.useLoaderData();
+  // Checked when saved; checked again here because it goes into an iframe.
+  const mapUrl = mapEmbedUrl(text("contact_map_url")) || pageDefaults.settings.contact_map_url;
   const [copiedEmail, setCopiedEmail] = useState(false);
   const email = settings.contactEmail;
   const phoneHref = settings.contactPhone?.replace(/[^\d+]/g, "");
@@ -264,12 +273,8 @@ function ContactPage() {
                     <Building2 className="h-5 w-5 text-gold shrink-0 mt-0.5" />
                     <div>
                       <div className="text-xs font-bold text-foreground">Postal Address</div>
-                      <div className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                        Division of Mechanical Engineering,
-                        <br />
-                        School of Engineering, CUSAT,
-                        <br />
-                        Kalamassery, Cochin — 682022, Kerala, India
+                      <div className="text-xs text-muted-foreground mt-1 leading-relaxed whitespace-pre-line">
+                        {text("contact_address")}
                       </div>
                     </div>
                   </div>
@@ -293,7 +298,7 @@ function ContactPage() {
                 <div className="overflow-hidden rounded-3xl border-2 border-border bg-card shadow-2xl h-[380px] sm:h-[420px] relative">
                   <iframe
                     title="CUSAT School of Engineering Map Location"
-                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3928.9888200259837!2d76.3262693758364!3d10.038379272718131!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3b080c36395b2909%3A0xe107d6124504c553!2sSchool%20of%20Engineering%2C%20CUSAT!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin"
+                    src={mapUrl}
                     className="w-full h-full border-0 grayscale opacity-90 contrast-125 hover:grayscale-0 hover:opacity-100 transition-all duration-500"
                     loading="lazy"
                     referrerPolicy="no-referrer-when-downgrade"
@@ -302,6 +307,20 @@ function ContactPage() {
               </Reveal>
             </div>
           </div>
+
+          {/* Committee sign-in: a plain link (a full page load), so Cloudflare Access can ask for the
+              emailed code. Only shown when the dashboard is switched on. */}
+          {adminEnabled && (
+            <p className="mt-12 text-center text-[11px] text-muted-foreground/70">
+              <a
+                href="/admin"
+                rel="nofollow noopener"
+                className="inline-flex min-h-[44px] items-center underline-offset-4 hover:text-muted-foreground hover:underline"
+              >
+                Admin login
+              </a>
+            </p>
+          )}
         </div>
       </section>
     </Layout>

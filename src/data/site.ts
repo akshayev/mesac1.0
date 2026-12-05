@@ -6,10 +6,15 @@
 import { useMatch } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { fetchPublicContent } from "./content";
+import pageDefaults from "./page-defaults.json";
+import { KEEP_EMPTY_SETTINGS } from "../../scripts/lib/validate.mjs";
 import type {
   AchievementEntry,
+  ActivityCard,
   AlumniEntry,
+  LabEntry,
   PlacementEntry,
+  ProgramEntry,
   SettingsValues,
   TeamPerson,
 } from "@/types";
@@ -25,6 +30,10 @@ export const loadPlacements = () =>
 export const loadAlumni = () => fetchPublicContent({ data: "alumni" }) as Promise<AlumniEntry[]>;
 export const loadSettings = () =>
   fetchPublicContent({ data: "settings" }) as Promise<SettingsValues>;
+export const loadActivities = () =>
+  fetchPublicContent({ data: "activities" }) as Promise<ActivityCard[]>;
+export const loadPrograms = () => fetchPublicContent({ data: "programs" }) as Promise<ProgramEntry[]>;
+export const loadLabs = () => fetchPublicContent({ data: "labs" }) as Promise<LabEntry[]>;
 
 export interface TeamGroup {
   name: string;
@@ -93,10 +102,34 @@ export function toSiteConfig(s: SettingsValues): SiteConfig {
   };
 }
 
-/** The settings loaded by the root route (empty while an error page renders without them). */
+/** The raw settings loaded by the root route (empty while an error page renders without them). */
+function useRawSettings(): SettingsValues {
+  return (
+    (useMatch({ from: "__root__", shouldThrow: false })?.loaderData as SettingsValues | undefined) ??
+    {}
+  );
+}
+
+/** The settings loaded by the root route, in the shape the pages use. */
 export function useSettings(): SiteConfig {
-  const raw = useMatch({ from: "__root__", shouldThrow: false })?.loaderData as
-    | SettingsValues
-    | undefined;
-  return useMemo(() => toSiteConfig(raw ?? {}), [raw]);
+  const raw = useRawSettings();
+  return useMemo(() => toSiteConfig(raw), [raw]);
+}
+
+const BUILT_IN = pageDefaults.settings as Record<string, string>;
+
+/**
+ * One page text: the saved value, or the built-in text (src/data/page-defaults.json) when it is empty.
+ * For a button label (KEEP_EMPTY_SETTINGS) a value saved as empty is kept: "" means "hide the button".
+ */
+export function pageText(s: SettingsValues, key: string): string {
+  const v = s[key];
+  if (KEEP_EMPTY_SETTINGS.has(key)) return v ?? BUILT_IN[key] ?? "";
+  return v || BUILT_IN[key] || "";
+}
+
+/** pageText for every key, read from the root route's settings. */
+export function usePageText(): (key: string) => string {
+  const raw = useRawSettings();
+  return useMemo(() => (key: string) => pageText(raw, key), [raw]);
 }

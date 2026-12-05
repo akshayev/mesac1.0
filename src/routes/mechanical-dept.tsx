@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Layout } from "@/components/Layout";
 import { PageHero } from "@/components/PageHero";
 import { Reveal } from "@/components/Reveal";
-import { departmentOverview, departmentPrograms, departmentLabs } from "@/data/department";
+import { Paragraphs, splitParagraphs } from "@/components/Paragraphs";
+import { loadLabs, loadPrograms, usePageText } from "@/data/site";
 import {
   Building2,
   GraduationCap,
@@ -20,6 +21,10 @@ import {
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/mechanical-dept")({
+  loader: async () => {
+    const [programs, labs] = await Promise.all([loadPrograms(), loadLabs()]);
+    return { programs, labs };
+  },
   head: () =>
     pageHead({
       title: "Division of Mechanical Engineering — School of Engineering, CUSAT",
@@ -33,6 +38,9 @@ export const Route = createFileRoute("/mechanical-dept")({
 const labIcons = [Flame, Compass, Cpu, Microscope, Wrench, ShieldCheck];
 
 function DeptPage() {
+  const { programs, labs } = Route.useLoaderData();
+  const text = usePageText();
+  const mission = splitParagraphs(text("dept_mission"));
   return (
     <Layout>
       {/* 1. HERO BANNER */}
@@ -61,18 +69,21 @@ function DeptPage() {
                 <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold text-foreground tracking-tight">
                   About the Division
                 </h2>
-                <p className="mt-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
-                  {departmentOverview.summary}
-                </p>
+                <div className="mt-4 space-y-3">
+                  <Paragraphs
+                    text={text("dept_summary")}
+                    className="text-sm sm:text-base text-muted-foreground leading-relaxed"
+                  />
+                </div>
 
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <div className="rounded-xl border border-border/80 bg-card px-4 py-2.5 text-xs text-muted-foreground">
                     <span className="font-bold text-foreground">Established:</span>{" "}
-                    {departmentOverview.establishedYear}
+                    {text("dept_established")}
                   </div>
                   <div className="rounded-xl border border-border/80 bg-card px-4 py-2.5 text-xs text-muted-foreground">
-                    <span className="font-bold text-foreground">Institution:</span>{" "}
-                    {departmentOverview.school}, CUSAT
+                    <span className="font-bold text-foreground">Institution:</span> School of
+                    Engineering, CUSAT
                   </div>
                 </div>
               </Reveal>
@@ -88,9 +99,12 @@ function DeptPage() {
                       Our Vision
                     </h3>
                   </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                    {departmentOverview.vision}
-                  </p>
+                  <div className="space-y-2">
+                    <Paragraphs
+                      text={text("dept_vision")}
+                      className="text-xs sm:text-sm text-muted-foreground leading-relaxed"
+                    />
+                  </div>
                 </div>
               </Reveal>
 
@@ -103,10 +117,10 @@ function DeptPage() {
                     </h3>
                   </div>
                   <ul className="space-y-2.5 text-xs text-muted-foreground leading-relaxed">
-                    {departmentOverview.mission.map((item, idx) => (
+                    {mission.map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="h-1.5 w-1.5 rounded-full bg-gold shrink-0 mt-1.5" />
-                        <span>{item}</span>
+                        <span className="whitespace-pre-line">{item}</span>
                       </li>
                     ))}
                   </ul>
@@ -142,8 +156,8 @@ function DeptPage() {
           </Reveal>
 
           <div className="grid gap-6 md:grid-cols-2">
-            {departmentPrograms.map((p, i) => (
-              <Reveal key={p.id} delay={i * 50}>
+            {programs.map((p, i) => (
+              <Reveal key={`${p.name}-${i}`} delay={i * 50}>
                 <div className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 card-lift h-full flex flex-col justify-between shadow-sm">
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs font-semibold">
@@ -158,15 +172,18 @@ function DeptPage() {
                     <h3 className="mt-4 font-display text-xl sm:text-2xl font-bold text-foreground">
                       {p.name}
                     </h3>
-                    <p className="mt-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                      {p.description}
-                    </p>
+                    <div className="mt-3 space-y-2">
+                      <Paragraphs
+                        text={p.description}
+                        className="text-xs sm:text-sm text-muted-foreground leading-relaxed"
+                      />
+                    </div>
                   </div>
 
                   <div className="mt-6 pt-4 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
                       <BookOpen className="h-3.5 w-3.5 text-gold" />
-                      <span>{p.degree} Curriculum</span>
+                      <span>{p.degree ? `${p.degree} Curriculum` : "Curriculum"}</span>
                     </span>
                     <Link to="/archive" className="text-gold font-medium hover:underline">
                       View Syllabus Papers →
@@ -199,29 +216,41 @@ function DeptPage() {
           </Reveal>
 
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {departmentLabs.map((lab, idx) => {
+            {labs.map((lab, idx) => {
               const IconComp = labIcons[idx % labIcons.length] || Wrench;
               return (
-                <Reveal key={lab.id} delay={(idx % 6) * 40}>
+                <Reveal key={`${lab.name}-${idx}`} delay={(idx % 6) * 40}>
                   <div className="group rounded-2xl border border-border/80 bg-card p-6 card-lift h-full flex flex-col justify-between shadow-sm">
                     <div>
-                      <div className="h-10 w-10 rounded-xl bg-secondary border border-border/80 flex items-center justify-center text-gold mb-4 group-hover:scale-105 transition-transform">
-                        <IconComp className="h-5 w-5" />
-                      </div>
+                      {lab.image ? (
+                        <img
+                          src={lab.image}
+                          alt=""
+                          loading="lazy"
+                          className="mb-4 h-40 w-full rounded-xl object-cover border border-border/60"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 rounded-xl bg-secondary border border-border/80 flex items-center justify-center text-gold mb-4 group-hover:scale-105 transition-transform">
+                          <IconComp className="h-5 w-5" />
+                        </div>
+                      )}
 
                       <h3 className="font-display text-lg sm:text-xl font-bold text-foreground group-hover:text-gold transition-colors">
                         {lab.name}
                       </h3>
                       {lab.description && (
-                        <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed">
-                          {lab.description}
-                        </p>
+                        <div className="mt-2.5 space-y-2">
+                          <Paragraphs
+                            text={lab.description}
+                            className="text-xs text-muted-foreground leading-relaxed"
+                          />
+                        </div>
                       )}
                     </div>
 
                     <div className="mt-5 pt-3 border-t border-border/60">
                       <span className="text-[11px] text-muted-foreground">
-                        Division of Mechanical Engineering, CUSAT
+                        {text("dept_name")}, CUSAT
                       </span>
                     </div>
                   </div>

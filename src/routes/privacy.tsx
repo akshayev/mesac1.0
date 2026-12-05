@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Layout } from "@/components/Layout";
 import { PageHero } from "@/components/PageHero";
 import { Reveal } from "@/components/Reveal";
-import { useSettings } from "@/data/site";
+import { Paragraphs } from "@/components/Paragraphs";
+import { usePageText, useSettings } from "@/data/site";
 import { pageHead } from "@/lib/seo";
 import { CONSENT_TEXT } from "@/shared/consent";
 
@@ -19,6 +20,9 @@ export const Route = createFileRoute("/privacy")({
 
 export function PrivacyPage() {
   const { contactEmail } = useSettings();
+  // Extra notes an admin can add (privacy_body, max 6000 characters, plain text). The fixed sections
+  // below stay in the code because they must match what the site really does.
+  const extra = usePageText()("privacy_body");
   const items: Array<{ title: string; body: string }> = [
     {
       title: "What we collect",
@@ -73,6 +77,19 @@ export function PrivacyPage() {
               </div>
             </Reveal>
           ))}
+          {extra && (
+            <Reveal delay={items.length * 40}>
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <h2 className="font-display text-lg font-bold text-foreground">More information</h2>
+                <div className="mt-2 space-y-3">
+                  <Paragraphs
+                    text={extra}
+                    className="text-sm text-muted-foreground leading-relaxed"
+                  />
+                </div>
+              </div>
+            </Reveal>
+          )}
           <p className="text-center text-sm text-muted-foreground">
             Questions? Email{" "}
             <a href={`mailto:${contactEmail}`} className="text-gold underline">

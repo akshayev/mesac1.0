@@ -104,8 +104,12 @@ test("the other guides point to OWNERS-START-HERE", () => {
     assert.ok(START.includes(part), part);
 });
 
-test("the privacy page stays under 300 words and states the retention periods", async () => {
+// Counts only the fixed sections written in privacy.tsx (the `title:`/`body:` strings). The extra notes an
+// admin can add (privacy_body) are not part of this count: they have their own 6000-character cap, tested
+// in page-content.test.mjs and admin-api.test.mjs.
+test("the privacy page's fixed sections stay under 300 words and state the retention periods", async () => {
   const src = read("src/routes/privacy.tsx");
+  assert.match(src, /usePageText\(\)\("privacy_body"\)/, "the editable body is read as a setting");
   const { CONSENT_TEXT } = await import("../../src/shared/consent.ts");
   const bodies = [...src.matchAll(/(?:title|body):\s*(["'`])((?:\\.|(?!\1).)*)\1/gs)].map(
     (m) => m[2],

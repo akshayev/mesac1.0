@@ -1,16 +1,50 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import gsap from "gsap";
 import { Layout } from "@/components/Layout";
 import { Reveal } from "@/components/Reveal";
 import { NotificationBanner } from "@/components/NotificationBanner";
 import { PageGearBackground } from "@/components/PageGearBackground";
 import { PersonAvatar } from "@/components/PersonAvatar";
-import { loadTeam, useSettings } from "@/data/site";
+import { loadTeam, usePageText, useSettings } from "@/data/site";
 import { FileText, Download, ArrowRight, Sparkles, BookOpen, Layers } from "lucide-react";
 import { pageHead } from "@/lib/seo";
 
-const hero = "/images/home/hero.webp";
+const BUILT_IN_HERO = "/images/home/hero.webp";
+
+/** A hero button: a page on this site (/archive) as a router link, a full https:// link as a normal one. */
+function HeroButton({
+  label,
+  href,
+  className,
+  icon,
+  arrow = false,
+}: {
+  label: string;
+  href: string;
+  className: string;
+  icon?: ReactNode;
+  arrow?: boolean;
+}) {
+  if (!label) return null;
+  const inner = (
+    <>
+      {icon}
+      <span>{label}</span>
+      {arrow && <span className="transition-transform group-hover:translate-x-1">→</span>}
+    </>
+  );
+  // The link was checked when it was saved (scripts/lib/validate.mjs siteLink): a /path or https://.
+  return href.startsWith("/") ? (
+    <Link to={href as "/"} className={className}>
+      {inner}
+    </Link>
+  ) : (
+    <a href={href} className={className} rel="noopener">
+      {inner}
+    </a>
+  );
+}
 
 export const Route = createFileRoute("/")({
   loader: () => loadTeam(),
@@ -87,6 +121,10 @@ function Index() {
   }, []);
 
   const settings = useSettings();
+  const text = usePageText();
+  const heroImage = text("hero_image") || BUILT_IN_HERO;
+  const cta1 = { label: text("hero_cta1_label"), href: text("hero_cta1_link") || "/archive" };
+  const cta2 = { label: text("hero_cta2_label"), href: text("hero_cta2_link") || "/team" };
   // First three people in the sheet's order (the sheet's `order` column decides who is shown).
   const previewTeamMembers = Route.useLoaderData().slice(0, 3);
 
@@ -99,8 +137,8 @@ function Index() {
       >
         <div ref={bgRef} className="absolute inset-0 will-change-transform">
           <img
-            src={hero}
-            alt=""
+            src={heroImage}
+            alt={text("hero_image_alt")}
             width={1278}
             height={516}
             fetchPriority="high"
@@ -132,7 +170,7 @@ function Index() {
 
             <div className="mb-5 sm:mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 sm:px-4 py-1.5 text-[11px] sm:text-xs uppercase tracking-[0.2em] text-white/90 backdrop-blur-md">
               <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--gold)]" />
-              School of Engineering · CUSAT
+              {text("hero_badge")}
             </div>
 
             <h1 className="font-display text-2xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl tracking-tight text-center max-w-5xl mx-auto font-extrabold text-white leading-[1.12] uppercase">
@@ -161,20 +199,18 @@ function Index() {
             </p>
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto px-4 sm:px-0">
-              <Link
-                to="/archive"
+              <HeroButton
+                label={cta1.label}
+                href={cta1.href}
                 className="hero-cta group inline-flex items-center justify-center gap-2 rounded-xl gradient-gold text-primary px-6 py-3.5 text-xs sm:text-sm font-bold shadow-glass hover:brightness-105 active:scale-95 transition-all w-full sm:w-auto min-h-[44px]"
-              >
-                <FileText className="h-4 w-4" />
-                <span>Explore Academic Archive</span>
-                <span className="transition-transform group-hover:translate-x-1">→</span>
-              </Link>
-              <Link
-                to="/team"
+                icon={<FileText className="h-4 w-4" />}
+                arrow
+              />
+              <HeroButton
+                label={cta2.label}
+                href={cta2.href}
                 className="hero-cta inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 text-xs sm:text-sm font-semibold text-white hover:bg-white/20 backdrop-blur-md active:scale-95 transition-all w-full sm:w-auto min-h-[44px]"
-              >
-                Meet the Team
-              </Link>
+              />
             </div>
           </div>
         </div>
