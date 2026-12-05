@@ -5,7 +5,6 @@ import { Reveal } from "@/components/Reveal";
 import { StickyFilterBar } from "@/components/StickyFilterBar";
 import {
   Target,
-  Award,
   UserCheck,
   ShieldCheck,
   Users,
@@ -16,67 +15,54 @@ import {
   GraduationCap,
   Sparkles,
   Building2,
+  Trophy,
+  Lightbulb,
+  Calendar,
+  Cpu,
+  type LucideIcon,
 } from "lucide-react";
-import { mockDepartmentOverview } from "@/data/mock/department";
+import { Paragraphs, splitParagraphs } from "@/components/Paragraphs";
+import { loadActivities, usePageText } from "@/data/site";
+import { pageHead } from "@/lib/seo";
+import type { ActivityCard } from "@/types";
 
-const ABOUT_HERO_BG = "https://cdn.corenexis.com/f/3X8Antm4WLq.jpg";
+const ABOUT_HERO_BG = "/images/home/hero.webp";
+
+/** Activity card icons (the values of ACTIVITY_ICONS in src/shared/entities.ts). */
+const ICONS: Record<string, LucideIcon> = {
+  sparkles: Sparkles,
+  wrench: Wrench,
+  book: BookOpen,
+  graduation: GraduationCap,
+  users: Users,
+  target: Target,
+  trophy: Trophy,
+  lightbulb: Lightbulb,
+  calendar: Calendar,
+  cpu: Cpu,
+};
 
 export const Route = createFileRoute("/about")({
-  head: () => ({
-    meta: [
-      { title: "About MESAC — CUSAT Mechanical Association" },
-      {
-        name: "description",
-        content:
-          "The Mechanical Engineering Students Association of CUSAT (MESAC) is a registered student society established in July 2005 at the School of Engineering, CUSAT.",
-      },
-      { property: "og:title", content: "About MESAC — CUSAT" },
-      {
-        property: "og:description",
-        content:
-          "History, objectives, faculty patron, activities, and connection with the Division of Mechanical Engineering, CUSAT.",
-      },
-    ],
-  }),
-  component: AboutPage,
+  loader: () => loadActivities(),
+  head: () =>
+    pageHead({
+      title: "About MESAC — CUSAT Mechanical Association",
+      description:
+        "The Mechanical Engineering Students Association of CUSAT (MESAC) is a registered student society established in July 2005 at the School of Engineering, CUSAT.",
+      path: "/about",
+    }),
+  component: function About() {
+    return <AboutPage activities={Route.useLoaderData()} />;
+  },
 });
 
-export function AboutPage() {
-  const objectives = [
-    "To unite Mechanical engineering students together for the development of their physical, social, intellectual, mental and spiritual manhood and to inspire with them students' community ideals.",
-    "To foster and develop programs with view to promote educational, mental, moral and social advancement of students.",
-    "To impart skills suitable for various avenues of employment.",
-    "To train the students to acquire leadership qualities, to do all services to the community and put effective instruments for sustaining high moral, social and educational values.",
-    "To affiliate and manage institutions having objects similar to that of this society.",
-  ];
-
-  const activities = [
-    {
-      title: "Technical Workshops & Hands-on Labs",
-      description:
-        "Industrial immersion sessions including Daikin HVAC systems, ANSYS FEA/CFD, CNC milling, and 3D printing masterclasses.",
-      icon: Wrench,
-    },
-    {
-      title: "Academic Resource Hub & Question Banks",
-      description:
-        "Comprehensive curation of CUSAT B.Tech & M.Tech syllabus schemes, previous semester question papers, and lab manuals.",
-      icon: BookOpen,
-    },
-    {
-      title: "Technical Symposiums & Yantra Techfest",
-      description:
-        "Flagship student techfest events, robotics challenges (Robowars), design competitions, and technical paper presentations.",
-      icon: Sparkles,
-    },
-    {
-      title: "Career Mentorship & Core Placement Drives",
-      description:
-        "Alumni guidance, resume architecture workshops, technical interview preparation, and core company placement orientations.",
-      icon: GraduationCap,
-    },
-  ];
-
+/** Also used by /about-mesac. Texts come from the settings (or the built-in text), cards from the loader. */
+export function AboutPage({ activities }: { activities: ActivityCard[] }) {
+  const text = usePageText();
+  const objectives = splitParagraphs(text("about_objectives"));
+  const patronPhoto = text("patron_photo");
+  const patronName = text("patron_name");
+  const patronMessage = text("patron_message");
   return (
     <Layout>
       <PageHero
@@ -124,8 +110,8 @@ export function AboutPage() {
               <div className="shrink-0 flex items-center justify-center">
                 <div className="h-28 w-28 sm:h-32 sm:w-32 rounded-3xl bg-white p-3 shadow-xl border border-border flex items-center justify-center">
                   <img
-                    src="/mesac-real-logo.png"
-                    alt="Official MESAC Emblem"
+                    src="/mesac-logo-sm.webp"
+                    alt="MESAC emblem"
                     className="h-full w-full object-contain"
                     onError={(e) => {
                       e.currentTarget.src = "/mesac-logo-real.png";
@@ -142,23 +128,15 @@ export function AboutPage() {
                 <h2 className="font-display text-2xl sm:text-3xl font-bold text-foreground">
                   Empowering Mechanical Engineers at CUSAT
                 </h2>
-                <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                  The Mechanical Engineering Students Association of CUSAT (MESAC) is a registered
-                  association established in <strong className="text-foreground">July 2005</strong>.
-                  Since its inception, MESAC has functioned as the primary student platform for the
-                  Division of Mechanical Engineering, fostering academic excellence, technical
-                  creativity, and leadership.
-                </p>
-                <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                  The association was formally inaugurated by{" "}
-                  <strong className="text-gold">Dr. N.D. Inasu</strong>, Pro-Vice Chancellor of
-                  CUSAT, on <strong className="text-foreground">8th August 2005</strong>.
-                </p>
+                <Paragraphs
+                  text={text("about_intro")}
+                  className="text-sm sm:text-base text-muted-foreground leading-relaxed"
+                />
               </div>
             </div>
           </Reveal>
 
-          {/* SECTION 2: OFFICIAL OBJECTIVES */}
+          {/* SECTION 2: OBJECTIVES */}
           <div>
             <Reveal delay={60}>
               <div className="rounded-3xl border border-border bg-card p-6 sm:p-10 shadow-lift space-y-6">
@@ -203,21 +181,31 @@ export function AboutPage() {
 
                 <div className="grid gap-6 sm:grid-cols-2">
                   {activities.map((act, i) => {
-                    const IconComp = act.icon;
+                    const IconComp = ICONS[act.icon] ?? Sparkles;
                     return (
                       <div
                         key={i}
                         className="rounded-2xl border border-border bg-secondary/30 p-6 space-y-3"
                       >
-                        <div className="h-10 w-10 rounded-xl bg-gold/15 text-gold grid place-items-center">
-                          <IconComp className="h-5 w-5" />
-                        </div>
+                        {act.image ? (
+                          <img
+                            src={act.image}
+                            alt=""
+                            loading="lazy"
+                            className="h-36 w-full rounded-xl object-cover border border-border/60"
+                          />
+                        ) : (
+                          <div className="h-10 w-10 rounded-xl bg-gold/15 text-gold grid place-items-center">
+                            <IconComp className="h-5 w-5" />
+                          </div>
+                        )}
                         <h3 className="font-display text-lg font-bold text-foreground">
                           {act.title}
                         </h3>
-                        <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                          {act.description}
-                        </p>
+                        <Paragraphs
+                          text={act.description}
+                          className="text-xs sm:text-sm text-muted-foreground leading-relaxed"
+                        />
                       </div>
                     );
                   })}
@@ -254,16 +242,17 @@ export function AboutPage() {
                       Division Mission
                     </span>
                     <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                      {mockDepartmentOverview.mission[0]}
+                      {splitParagraphs(text("dept_mission"))[0]}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-border bg-card p-5 space-y-2">
                     <span className="text-xs font-mono font-bold uppercase tracking-wider text-gold">
                       Division Vision
                     </span>
-                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                      {mockDepartmentOverview.vision}
-                    </p>
+                    <Paragraphs
+                      text={text("dept_vision")}
+                      className="text-xs sm:text-sm text-muted-foreground leading-relaxed"
+                    />
                   </div>
                 </div>
 
@@ -280,46 +269,41 @@ export function AboutPage() {
             </Reveal>
           </div>
 
-          {/* SECTION 5: FACULTY PATRON & COORDINATOR */}
-          <div className="grid gap-6 sm:grid-cols-2">
+          {/* SECTION 5: FACULTY PATRON (Head-of-Division card removed until the name is confirmed) */}
+          <div className="grid gap-6 max-w-2xl mx-auto">
             <Reveal delay={180}>
               <div className="rounded-3xl border border-gold/30 bg-gradient-to-br from-card via-card to-gold/5 p-6 sm:p-8 shadow-lift relative overflow-hidden group hover:border-gold/60 transition-all">
                 <div className="flex items-center gap-4 mb-4">
-                  <div className="h-12 w-12 rounded-2xl bg-gold/10 border border-gold/30 flex items-center justify-center text-gold">
-                    <UserCheck className="h-6 w-6" />
-                  </div>
+                  {patronPhoto ? (
+                    <img
+                      src={patronPhoto}
+                      alt={text("patron_photo_alt") || patronName}
+                      loading="lazy"
+                      className="h-16 w-16 rounded-2xl border border-gold/30 object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="h-12 w-12 rounded-2xl bg-gold/10 border border-gold/30 flex items-center justify-center text-gold">
+                      <UserCheck className="h-6 w-6" />
+                    </div>
+                  )}
                   <div>
                     <span className="text-xs uppercase tracking-widest text-gold font-bold">
                       Patron
                     </span>
-                    <h3 className="font-display text-xl font-bold text-foreground">
-                      Dr. P.S. Sreejith
-                    </h3>
+                    <h3 className="font-display text-xl font-bold text-foreground">{patronName}</h3>
                   </div>
                 </div>
                 <p className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed">
-                  Associate Professor, Division of Mechanical Engineering, School of Engineering,
-                  CUSAT
+                  {text("patron_title")}
                 </p>
-              </div>
-            </Reveal>
-
-            <Reveal delay={220}>
-              <div className="rounded-3xl border border-border bg-gradient-to-br from-card via-card to-secondary/40 p-6 sm:p-8 shadow-lift relative overflow-hidden group hover:border-gold/40 transition-all">
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="h-12 w-12 rounded-2xl bg-gold/10 border border-gold/30 flex items-center justify-center text-gold">
-                    <Award className="h-6 w-6" />
+                {patronMessage && (
+                  <div className="mt-4 space-y-3 border-t border-gold/20 pt-4">
+                    <Paragraphs
+                      text={patronMessage}
+                      className="text-sm text-muted-foreground leading-relaxed italic"
+                    />
                   </div>
-                  <div>
-                    <span className="text-xs uppercase tracking-widest text-gold font-bold">
-                      Coordinator & Head of Division
-                    </span>
-                    <h3 className="font-display text-xl font-bold text-foreground">Dr. Biju N</h3>
-                  </div>
-                </div>
-                <p className="text-xs sm:text-sm text-muted-foreground font-medium leading-relaxed">
-                  Professor & Head of Division, Mechanical Engineering, School of Engineering, CUSAT
-                </p>
+                )}
               </div>
             </Reveal>
           </div>

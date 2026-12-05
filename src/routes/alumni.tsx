@@ -1,589 +1,322 @@
-import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { Linkedin, Mail, MapPin, Phone, Search } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { PageHero } from "@/components/PageHero";
+import { PageGearBackground } from "@/components/PageGearBackground";
 import { Reveal } from "@/components/Reveal";
-import { ALUMNI_GRADUATION_YEARS, generateAlumniHandle } from "@/data/mock/alumni";
-import type { AlumniRegistrationFormValues, AlumniRegistrationErrors, AlumniRecord } from "@/types";
-import {
-  GraduationCap,
-  CheckCircle2,
-  AlertCircle,
-  Copy,
-  Check,
-  User,
-  Mail,
-  Phone,
-  MapPin,
-  Calendar,
-  RotateCcw,
-  Sparkles,
-  ShieldCheck,
-  Award,
-} from "lucide-react";
-import { toast } from "sonner";
+import { EmptyState } from "@/components/EmptyState";
+import { StickyFilterBar } from "@/components/StickyFilterBar";
+import { PersonAvatar } from "@/components/PersonAvatar";
+import { loadAlumni, useSettings } from "@/data/site";
+import { fetchSubmissionConfig } from "@/data/content";
+import { pageHead } from "@/lib/seo";
+import type { AlumniEntry } from "@/types";
 
 export const Route = createFileRoute("/alumni")({
-  head: () => ({
-    meta: [
-      { title: "Alumni — MESAC CUSAT" },
-      {
-        name: "description",
-        content:
-          "Register with the MESAC Alumni Network — Division of Mechanical Engineering, School of Engineering, Cochin University of Science and Technology (CUSAT).",
-      },
-      { property: "og:title", content: "Alumni — MESAC CUSAT" },
-      {
-        property: "og:description",
-        content:
-          "Register with the MESAC Alumni Network — Division of Mechanical Engineering, School of Engineering, Cochin University of Science and Technology (CUSAT).",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      title: "Alumni Connect — MESAC CUSAT",
+      description:
+        "Connect with MESAC alumni of CUSAT Mechanical Engineering for guidance, referrals and career advice.",
+      path: "/alumni",
+    }),
+  // The "Join" link appears only when the public alumni form is switched on.
+  loader: async () => {
+    const [alumni, join] = await Promise.all([loadAlumni(), fetchSubmissionConfig()]);
+    return { alumni, joinEnabled: join.enabled };
+  },
   component: AlumniPage,
 });
 
-const INITIAL_FORM_VALUES: AlumniRegistrationFormValues = {
-  fullName: "",
-  graduationYear: "",
-  email: "",
-  phone: "",
-  organization: "",
-  location: "",
-};
+const ALL = "";
+const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
+const alphabetical = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "base" });
+const FIELD =
+  "w-full min-w-0 rounded-full border border-border bg-card text-xs text-foreground min-h-[44px] shadow-sm focus:border-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold";
+const BUTTON =
+  "inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-secondary/60 px-3 text-xs font-semibold text-foreground transition hover:border-gold/60 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold";
 
 function AlumniPage() {
-  const [formData, setFormData] = useState<AlumniRegistrationFormValues>(INITIAL_FORM_VALUES);
-  const [formErrors, setFormErrors] = useState<AlumniRegistrationErrors>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [registeredRecord, setRegisteredRecord] = useState<AlumniRecord | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const { alumni, joinEnabled } = Route.useLoaderData();
+  const { contactEmail } = useSettings();
+  const [batch, setBatch] = useState(ALL);
+  const [department, setDepartment] = useState(ALL);
+  const [help, setHelp] = useState(ALL);
+  const [search, setSearch] = useState("");
 
-  // Field change handler
-  const handleInputChange = (field: keyof AlumniRegistrationFormValues, value: string) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-    // Clear field-specific error as user types
-    if (formErrors[field]) {
-      setFormErrors((prev) => ({ ...prev, [field]: undefined }));
-    }
+  const filters = useMemo(
+    () => [
+      {
+        key: "batch",
+        label: "Batch",
+        all: "All batches",
+        options: unique(alumni.map((a) => a.batch)).sort((a, b) => alphabetical(b, a)),
+      },
+      {
+        key: "department",
+        label: "Department",
+        all: "All departments",
+        options: unique(alumni.map((a) => a.department)).sort(alphabetical),
+      },
+      {
+        key: "help",
+        label: "Can help with",
+        all: "Any help",
+        options: unique(alumni.flatMap((a) => a.helpWith)).sort(alphabetical),
+      },
+    ],
+    [alumni],
+  );
+  const values: Record<string, [string, (v: string) => void]> = {
+    batch: [batch, setBatch],
+    department: [department, setDepartment],
+    help: [help, setHelp],
   };
 
-  // Form validation logic
-  const validateForm = (): boolean => {
-    const errors: AlumniRegistrationErrors = {};
+  const shown = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return alumni.filter(
+      (a) =>
+        (!batch || a.batch === batch) &&
+        (!department || a.department === department) &&
+        (!help || a.helpWith.includes(help)) &&
+        (!query || [a.name, a.company].some((t) => t.toLowerCase().includes(query))),
+    );
+  }, [alumni, batch, department, help, search]);
 
-    // 1. Full Name (required, min 2 chars)
-    const trimmedName = formData.fullName.trim();
-    if (!trimmedName) {
-      errors.fullName = "Full name is required.";
-    } else if (trimmedName.length < 2) {
-      errors.fullName = "Please enter your full name (at least 2 characters).";
-    }
-
-    // 2. Graduation Year (required)
-    if (!formData.graduationYear.trim()) {
-      errors.graduationYear = "Graduation year is required.";
-    }
-
-    // 3. Email (required, valid email pattern)
-    const trimmedEmail = formData.email.trim();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!trimmedEmail) {
-      errors.email = "Email address is required.";
-    } else if (!emailRegex.test(trimmedEmail)) {
-      errors.email = "Please enter a valid email address.";
-    }
-
-    // 5. Phone Number (required, minimum 7 digits, digits and standard symbols)
-    const trimmedPhone = formData.phone.trim();
-    const phoneDigits = trimmedPhone.replace(/\D/g, "");
-    if (!trimmedPhone) {
-      errors.phone = "Phone number is required.";
-    } else if (phoneDigits.length < 7) {
-      errors.phone = "Please enter a valid phone number (at least 7 digits).";
-    }
-
-    setFormErrors(errors);
-    return Object.keys(errors).length === 0;
+  const isFiltered = Boolean(batch || department || help || search.trim());
+  const reset = () => {
+    setBatch(ALL);
+    setDepartment(ALL);
+    setHelp(ALL);
+    setSearch("");
   };
 
-  // Handle registration submission
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!validateForm()) {
-      // Focus the first error element if possible
-      const firstErrorField = Object.keys(formErrors)[0];
-      if (firstErrorField) {
-        const el = document.getElementById(`alumni-${firstErrorField}`);
-        if (el) el.focus();
-      }
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    // Brief tactile transition state (frontend only, no API call)
-    setTimeout(() => {
-      const generatedCode = generateAlumniHandle(formData.fullName);
-      const newRecord: AlumniRecord = {
-        ...formData,
-        id: `alm-${Date.now()}`,
-        alumniIdCode: generatedCode,
-        registeredAt: new Date().toISOString(),
-      };
-
-      setRegisteredRecord(newRecord);
-      setIsSubmitting(false);
-      window.scrollTo({ top: 320, behavior: "smooth" });
-    }, 400);
-  };
-
-  // Copy alumni ID code to clipboard
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(true);
-    toast.success("Alumni ID copied to clipboard!");
-    setTimeout(() => setCopiedCode(false), 2500);
-  };
-
-  // Reset form to register another alumni
-  const handleResetForm = () => {
-    setFormData(INITIAL_FORM_VALUES);
-    setFormErrors({});
-    setRegisteredRecord(null);
-    setCopiedCode(false);
-    window.scrollTo({ top: 320, behavior: "smooth" });
-  };
+  const removalLink = `mailto:${contactEmail}?subject=${encodeURIComponent(
+    "Alumni Connect: removal or correction request",
+  )}`;
 
   return (
     <Layout>
-      {/* PAGE HERO */}
       <PageHero
-        eyebrow="ALUMNI NETWORK"
-        title="Alumni"
-        subtitle="Connect with generations of Mechanical Engineering graduates from the School of Engineering, CUSAT. Register your details below to join the MESAC Alumni Network."
-        variant="academy"
+        variant="team"
+        eyebrow="MESAC Network"
+        title={
+          <>
+            ALUMNI <span className="italic text-gold">CONNECT</span>
+          </>
+        }
+        subtitle="Connect with MESAC alumni for guidance, referrals and career advice."
       />
 
-      {/* MAIN REGISTRATION CONTENT */}
-      <section className="relative py-12 sm:py-16 lg:py-20 bg-background text-foreground">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-          {registeredRecord ? (
-            /* ========================================================== */
-            /* SUCCESS STATE                                              */
-            /* ========================================================== */
-            <Reveal>
-              <div className="rounded-3xl border border-border bg-card p-6 sm:p-10 lg:p-12 shadow-xl shadow-black/20 text-center space-y-8 animate-fade-in">
-                {/* SUCCESS BADGE & HEADING */}
-                <div className="space-y-3">
-                  <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                    <CheckCircle2 className="h-9 w-9" />
-                  </div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20">
-                    <Sparkles className="h-3 w-3" />
-                    <span>Registration Recorded</span>
-                  </div>
-                  <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold text-foreground tracking-tight">
-                    Registration Successful!
-                  </h2>
-                  <p className="text-sm sm:text-base text-muted-foreground max-w-lg mx-auto">
-                    Welcome to the{" "}
-                    <span className="font-semibold text-foreground">MESAC Alumni Network</span>.
-                  </p>
-                </div>
-
-                {/* PROMINENT GENERATED ALUMNI NAME / CODE */}
-                <div className="max-w-md mx-auto rounded-2xl border-2 border-gold/40 bg-gold/5 p-6 sm:p-8 space-y-4">
-                  <span className="text-xs font-mono uppercase tracking-widest text-gold font-bold block">
-                    Your Generated Alumni Name
-                  </span>
-
-                  <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                    <span className="font-mono text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-wider text-gold select-all px-4 py-2 rounded-xl bg-background/80 border border-gold/30">
-                      {registeredRecord.alumniIdCode}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopyCode(registeredRecord.alumniIdCode)}
-                      aria-label="Copy alumni name"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-gold/40 bg-gold/10 hover:bg-gold/20 text-gold px-3.5 py-2.5 text-xs font-semibold transition active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-gold"
-                    >
-                      {copiedCode ? (
-                        <>
-                          <Check className="h-4 w-4 text-emerald-400" />
-                          <span className="text-emerald-400 font-bold">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-4 w-4" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <p className="text-xs sm:text-sm font-medium text-muted-foreground pt-1">
-                    Please save this name for future alumni activities.
-                  </p>
-                </div>
-
-                {/* REGISTRATION SUMMARY CARD */}
-                <div className="rounded-2xl border border-border bg-secondary/30 p-5 sm:p-6 text-left max-w-xl mx-auto space-y-3">
-                  <div className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-2">
-                    <GraduationCap className="h-4 w-4 text-gold" />
-                    <span>Registered Details</span>
-                  </div>
-
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 pt-2 text-xs border-t border-border/60">
-                    <div>
-                      <dt className="text-muted-foreground text-[11px]">Full Name</dt>
-                      <dd className="font-semibold text-foreground mt-0.5">
-                        {registeredRecord.fullName}
-                      </dd>
-                    </div>
-
-                    <div>
-                      <dt className="text-muted-foreground text-[11px]">Graduation Year</dt>
-                      <dd className="font-semibold text-foreground mt-0.5">
-                        Batch of {registeredRecord.graduationYear}
-                      </dd>
-                    </div>
-
-                    <div>
-                      <dt className="text-muted-foreground text-[11px]">Email</dt>
-                      <dd className="font-semibold text-foreground mt-0.5 break-all">
-                        {registeredRecord.email}
-                      </dd>
-                    </div>
-
-                    <div>
-                      <dt className="text-muted-foreground text-[11px]">Phone</dt>
-                      <dd className="font-semibold text-foreground mt-0.5">
-                        {registeredRecord.phone}
-                      </dd>
-                    </div>
-
-                    {registeredRecord.organization && (
-                      <div>
-                        <dt className="text-muted-foreground text-[11px]">Organization</dt>
-                        <dd className="font-semibold text-foreground mt-0.5">
-                          {registeredRecord.organization}
-                        </dd>
-                      </div>
-                    )}
-
-                    {registeredRecord.location && (
-                      <div className="sm:col-span-2">
-                        <dt className="text-muted-foreground text-[11px]">Location</dt>
-                        <dd className="font-semibold text-foreground mt-0.5">
-                          {registeredRecord.location}
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                </div>
-
-                {/* BACK TO REGISTRATION BUTTON */}
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={handleResetForm}
-                    className="inline-flex items-center justify-center gap-2 rounded-full gradient-gold text-primary font-bold px-8 py-3.5 text-sm shadow-md transition hover:brightness-105 active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-gold"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    <span>Register Another Alumni</span>
-                  </button>
-                </div>
+      {alumni.length > 0 && (
+        <StickyFilterBar
+          aria-label="Filter alumni"
+          className="border-b border-border bg-background/95 backdrop-blur-md shadow-sm py-3"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center lg:gap-3">
+              <div className="relative col-span-2 lg:flex-1 lg:max-w-md">
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
+                />
+                <input
+                  type="search"
+                  aria-label="Search alumni by name or company"
+                  placeholder="Search name or company..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className={`${FIELD} pl-9 pr-3 placeholder:text-muted-foreground/70`}
+                />
               </div>
-            </Reveal>
+              {filters
+                .filter((f) => f.options.length > 1)
+                .map((f) => (
+                  <select
+                    key={f.key}
+                    aria-label={f.label}
+                    value={values[f.key][0]}
+                    onChange={(e) => values[f.key][1](e.target.value)}
+                    className={`${FIELD} cursor-pointer px-3 lg:w-48`}
+                  >
+                    <option value={ALL}>{f.all}</option>
+                    {f.options.map((o) => (
+                      <option key={o} value={o}>
+                        {f.key === "batch" ? `Batch ${o}` : o}
+                      </option>
+                    ))}
+                  </select>
+                ))}
+              {isFiltered && (
+                <button
+                  type="button"
+                  onClick={reset}
+                  className="min-h-[44px] rounded-full border border-border/80 px-4 text-xs font-semibold text-gold hover:bg-secondary/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+        </StickyFilterBar>
+      )}
+
+      <section className="sticky-content-container py-12 sm:py-16 relative overflow-hidden bg-background">
+        <div className="absolute inset-0 bg-gradient-to-b from-secondary/20 via-background to-secondary/15 pointer-events-none" />
+        <PageGearBackground variant="team" />
+
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 space-y-8">
+          {alumni.length > 0 && (
+            <p role="status" className="text-xs font-semibold text-muted-foreground">
+              Showing {shown.length} of {alumni.length} alumni
+            </p>
+          )}
+
+          {shown.length > 0 ? (
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+              {shown.map((person, idx) => (
+                <li key={`${person.name}-${person.batch}-${idx}`} className="flex min-w-0">
+                  <Reveal delay={(idx % 6) * 40} className="flex w-full">
+                    <AlumniCard person={person} />
+                  </Reveal>
+                </li>
+              ))}
+            </ul>
+          ) : alumni.length === 0 ? (
+            <EmptyState
+              title="Alumni Connect is coming soon"
+              description="We are asking alumni for permission to list their details. Please check back later."
+            />
           ) : (
-            /* ========================================================== */
-            /* REGISTRATION FORM STATE                                    */
-            /* ========================================================== */
-            <div className="space-y-8">
-              {/* INTRO CARD */}
-              <Reveal>
-                <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-2xl bg-gold/10 text-gold grid place-items-center">
-                      <GraduationCap className="h-5 w-5 sm:h-6 sm:w-6" />
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-mono uppercase tracking-widest text-gold font-bold">
-                        School of Engineering, CUSAT
-                      </span>
-                      <h2 className="font-display text-xl sm:text-2xl font-extrabold text-foreground">
-                        MESAC Alumni Registration
-                      </h2>
-                    </div>
-                  </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                    Please provide your contact and graduation details to stay in touch with MESAC
-                    initiatives, student mentorship programs, and future alumni engagements.
-                  </p>
-                </div>
-              </Reveal>
+            <EmptyState
+              title="No alumni match these filters"
+              description="Try another search, or clear the filters."
+              actionText="Reset All Filters"
+              onAction={reset}
+            />
+          )}
 
-              {/* FORM CARD */}
-              <Reveal delay={60}>
-                <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 lg:p-10 shadow-lg shadow-black/10">
-                  <form onSubmit={handleSubmit} noValidate className="space-y-6">
-                    {/* ROW 1: FULL NAME & GRADUATION YEAR */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      {/* 1. Full Name */}
-                      <div>
-                        <label
-                          htmlFor="alumni-fullName"
-                          className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold mb-1.5"
-                        >
-                          Full Name <span className="text-amber-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="alumni-fullName"
-                            type="text"
-                            required
-                            value={formData.fullName}
-                            onChange={(e) => handleInputChange("fullName", e.target.value)}
-                            placeholder="e.g. Rahul Kumar"
-                            aria-required="true"
-                            aria-invalid={Boolean(formErrors.fullName)}
-                            aria-describedby={formErrors.fullName ? "err-fullName" : undefined}
-                            className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/50 outline-none transition min-h-[44px] focus-visible:ring-2 focus-visible:ring-gold ${
-                              formErrors.fullName
-                                ? "border-red-500/80 bg-red-500/5"
-                                : "border-border hover:border-border/80 focus:border-gold"
-                            }`}
-                          />
-                        </div>
-                        {formErrors.fullName && (
-                          <p
-                            id="err-fullName"
-                            className="mt-1.5 text-xs text-red-400 flex items-center gap-1 font-medium"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>{formErrors.fullName}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      {/* 2. Graduation Year */}
-                      <div>
-                        <label
-                          htmlFor="alumni-graduationYear"
-                          className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold mb-1.5"
-                        >
-                          Graduation Year <span className="text-amber-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <select
-                            id="alumni-graduationYear"
-                            required
-                            value={formData.graduationYear}
-                            onChange={(e) => handleInputChange("graduationYear", e.target.value)}
-                            aria-required="true"
-                            aria-invalid={Boolean(formErrors.graduationYear)}
-                            aria-describedby={
-                              formErrors.graduationYear ? "err-graduationYear" : undefined
-                            }
-                            className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-foreground outline-none transition min-h-[44px] focus-visible:ring-2 focus-visible:ring-gold appearance-none cursor-pointer ${
-                              formErrors.graduationYear
-                                ? "border-red-500/80 bg-red-500/5"
-                                : "border-border hover:border-border/80 focus:border-gold"
-                            }`}
-                          >
-                            <option value="" disabled className="bg-card text-muted-foreground">
-                              Select Graduation Year
-                            </option>
-                            {ALUMNI_GRADUATION_YEARS.map((year) => (
-                              <option
-                                key={year}
-                                value={year.toString()}
-                                className="bg-card text-foreground"
-                              >
-                                {year}
-                              </option>
-                            ))}
-                          </select>
-                          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground">
-                            <Calendar className="h-4 w-4" />
-                          </div>
-                        </div>
-                        {formErrors.graduationYear && (
-                          <p
-                            id="err-graduationYear"
-                            className="mt-1.5 text-xs text-red-400 flex items-center gap-1 font-medium"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>{formErrors.graduationYear}</span>
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* ROW 2: EMAIL & PHONE NUMBER */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      {/* 3. Email */}
-                      <div>
-                        <label
-                          htmlFor="alumni-email"
-                          className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold mb-1.5"
-                        >
-                          Email <span className="text-amber-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="alumni-email"
-                            type="email"
-                            required
-                            value={formData.email}
-                            onChange={(e) => handleInputChange("email", e.target.value)}
-                            placeholder="rahul.kumar@example.com"
-                            aria-required="true"
-                            aria-invalid={Boolean(formErrors.email)}
-                            aria-describedby={formErrors.email ? "err-email" : undefined}
-                            className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/50 outline-none transition min-h-[44px] focus-visible:ring-2 focus-visible:ring-gold ${
-                              formErrors.email
-                                ? "border-red-500/80 bg-red-500/5"
-                                : "border-border hover:border-border/80 focus:border-gold"
-                            }`}
-                          />
-                        </div>
-                        {formErrors.email && (
-                          <p
-                            id="err-email"
-                            className="mt-1.5 text-xs text-red-400 flex items-center gap-1 font-medium"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>{formErrors.email}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      {/* 4. Phone Number */}
-                      <div>
-                        <label
-                          htmlFor="alumni-phone"
-                          className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold mb-1.5"
-                        >
-                          Phone Number <span className="text-amber-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="alumni-phone"
-                            type="tel"
-                            required
-                            value={formData.phone}
-                            onChange={(e) => handleInputChange("phone", e.target.value)}
-                            placeholder="+91 98765 43210"
-                            aria-required="true"
-                            aria-invalid={Boolean(formErrors.phone)}
-                            aria-describedby={formErrors.phone ? "err-phone" : undefined}
-                            className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/50 outline-none transition min-h-[44px] focus-visible:ring-2 focus-visible:ring-gold ${
-                              formErrors.phone
-                                ? "border-red-500/80 bg-red-500/5"
-                                : "border-border hover:border-border/80 focus:border-gold"
-                            }`}
-                          />
-                        </div>
-                        {formErrors.phone && (
-                          <p
-                            id="err-phone"
-                            className="mt-1.5 text-xs text-red-400 flex items-center gap-1 font-medium"
-                          >
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>{formErrors.phone}</span>
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* ROW 3: CURRENT ORGANIZATION & CURRENT LOCATION */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      {/* 5. Current Organization / Company (optional) */}
-                      <div>
-                        <label
-                          htmlFor="alumni-organization"
-                          className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold mb-1.5"
-                        >
-                          Current Organization / Company{" "}
-                          <span className="text-muted-foreground/60 text-[10px] font-normal">
-                            (Optional)
-                          </span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="alumni-organization"
-                            type="text"
-                            value={formData.organization}
-                            onChange={(e) => handleInputChange("organization", e.target.value)}
-                            placeholder="e.g. Tata Motors / ISRO / Self-Employed"
-                            className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/50 outline-none hover:border-border/80 focus:border-gold focus-visible:ring-2 focus-visible:ring-gold transition min-h-[44px]"
-                          />
-                        </div>
-                      </div>
-
-                      {/* 6. Current Location (optional) */}
-                      <div>
-                        <label
-                          htmlFor="alumni-location"
-                          className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold mb-1.5"
-                        >
-                          Current Location{" "}
-                          <span className="text-muted-foreground/60 text-[10px] font-normal">
-                            (Optional)
-                          </span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="alumni-location"
-                            type="text"
-                            value={formData.location}
-                            onChange={(e) => handleInputChange("location", e.target.value)}
-                            placeholder="e.g. Kochi, India or Munich, Germany"
-                            className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/50 outline-none hover:border-border/80 focus:border-gold focus-visible:ring-2 focus-visible:ring-gold transition min-h-[44px]"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* SUBMIT BUTTON & PROTOTYPE NOTICE */}
-                    <div className="pt-4 space-y-4">
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full gradient-gold text-primary font-bold px-10 py-3.5 text-sm shadow-md transition hover:brightness-105 active:scale-95 disabled:opacity-60 disabled:pointer-events-none cursor-pointer focus-visible:ring-2 focus-visible:ring-gold min-h-[46px]"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <span className="h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                            <span>Registering...</span>
-                          </>
-                        ) : (
-                          <>
-                            <GraduationCap className="h-4 w-4" />
-                            <span>Register</span>
-                          </>
-                        )}
-                      </button>
-
-                      <div className="flex items-start gap-2 text-xs text-muted-foreground/80 pt-1">
-                        <ShieldCheck className="h-4 w-4 text-gold shrink-0 mt-0.5" />
-                        <p>
-                          Your information will be used exclusively for MESAC alumni coordination,
-                          events, and official academic correspondence from CUSAT.
-                        </p>
-                      </div>
-                    </div>
-                  </form>
-                </div>
-              </Reveal>
+          {joinEnabled && (
+            <div className="mx-auto max-w-2xl rounded-2xl border border-gold/40 bg-gold/5 p-5 text-center text-sm text-foreground shadow-sm">
+              <p>Are you a MESAC alumnus? Add yourself so students can reach you.</p>
+              <Link
+                to="/alumni/join"
+                className="mt-3 inline-flex min-h-[44px] items-center rounded-xl gradient-gold px-4 font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                Join Alumni Connect
+              </Link>
             </div>
           )}
+
+          <div className="mx-auto max-w-2xl rounded-2xl border border-border/80 bg-card p-5 text-center text-sm text-muted-foreground shadow-sm">
+            <p>
+              Contact details are shared with the alumnus's permission. Please be polite and
+              specific when you reach out.
+            </p>
+            <a
+              href={removalLink}
+              className="mt-2 inline-flex min-h-[24px] items-center font-semibold text-gold underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+              Ask to be removed or corrected
+            </a>
+          </div>
         </div>
       </section>
     </Layout>
+  );
+}
+
+function AlumniCard({ person }: { person: AlumniEntry }) {
+  const nameId = useId();
+  const job = [person.currentRole, person.company].filter(Boolean).join(" at ");
+  const study = [person.batch && `Batch ${person.batch}`, person.department]
+    .filter(Boolean)
+    .join(" · ");
+  const contacts: Array<{ label: string; href: string; icon: ReactNode; external?: boolean }> = [];
+  if (person.linkedin)
+    contacts.push({
+      label: "LinkedIn",
+      href: person.linkedin,
+      icon: <Linkedin aria-hidden="true" className="h-4 w-4" />,
+      external: true,
+    });
+  if (person.email)
+    contacts.push({
+      label: "Email",
+      href: `mailto:${person.email}`,
+      icon: <Mail aria-hidden="true" className="h-4 w-4" />,
+    });
+  if (person.phone)
+    contacts.push({
+      label: "Call",
+      href: `tel:${person.phone}`,
+      icon: <Phone aria-hidden="true" className="h-4 w-4" />,
+    });
+
+  return (
+    <article
+      aria-labelledby={nameId}
+      className="group flex h-full w-full flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-sm card-lift hover:border-gold/40 transition-all"
+    >
+      <div>
+        <div className="flex items-center gap-3">
+          <PersonAvatar
+            name={person.name}
+            photo={person.photo}
+            className="h-16 w-16 rounded-2xl border border-border/80 shrink-0"
+          />
+          <div className="min-w-0">
+            <h2
+              id={nameId}
+              className="font-display text-base font-bold text-foreground leading-snug break-words"
+            >
+              {person.name}
+            </h2>
+            {study && (
+              <div className="mt-0.5 text-[11px] font-semibold text-muted-foreground break-words">
+                {study}
+              </div>
+            )}
+          </div>
+        </div>
+        {job && <p className="mt-4 text-sm text-foreground break-words">{job}</p>}
+        {person.location && (
+          <p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
+            <MapPin aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" />
+            <span className="min-w-0 break-words">{person.location}</span>
+          </p>
+        )}
+        {person.helpWith.length > 0 && (
+          <ul aria-label="Help offered" className="mt-3 flex flex-wrap gap-1.5">
+            {person.helpWith.map((h) => (
+              <li
+                key={h}
+                className="max-w-full break-words rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[11px] font-semibold text-gold"
+              >
+                {h}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {contacts.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+          {contacts.map((c) => (
+            <a
+              key={c.label}
+              href={c.href}
+              aria-label={`${c.label}: ${person.name}`}
+              {...(c.external ? { target: "_blank", rel: "noreferrer" } : {})}
+              className={BUTTON}
+            >
+              {c.icon}
+              <span>{c.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </article>
   );
 }

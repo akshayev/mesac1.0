@@ -1,0 +1,109 @@
+{
+  "_comment": "Built-in page text. Pages show these when a setting is empty (or, for the lists, when the admin database is not switched on). scripts/lib/page-seed.mjs copies them into a new admin database once, so editors start from what the site shows today. Long texts: a blank line starts a new paragraph.",
+  "settings": {
+    "hero_badge": "School of Engineering · CUSAT",
+    "hero_cta1_label": "Explore Academic Archive",
+    "hero_cta1_link": "/archive",
+    "hero_cta2_label": "Meet the Team",
+    "hero_cta2_link": "/team",
+    "about_intro": "The Mechanical Engineering Students Association of CUSAT (MESAC) is a registered association established in July 2005. Since its inception, MESAC has functioned as the primary student platform for the Division of Mechanical Engineering, fostering academic excellence, technical creativity, and leadership.\n\nThe association was formally inaugurated by Dr. N.D. Inasu, Pro-Vice Chancellor of CUSAT, on 8th August 2005.",
+    "about_objectives": "To unite Mechanical engineering students together for the development of their physical, social, intellectual, mental and spiritual manhood and to inspire with them students' community ideals.\n\nTo foster and develop programs with view to promote educational, mental, moral and social advancement of students.\n\nTo impart skills suitable for various avenues of employment.\n\nTo train the students to acquire leadership qualities, to do all services to the community and put effective instruments for sustaining high moral, social and educational values.\n\nTo affiliate and manage institutions having objects similar to that of this society.",
+    "patron_name": "Dr. P.S. Sreejith",
+    "patron_title": "Associate Professor, Division of Mechanical Engineering, School of Engineering, CUSAT",
+    "dept_name": "Division of Mechanical Engineering",
+    "dept_established": "1995",
+    "dept_summary": "The Mechanical Engineering Division established in 1995 is the largest division of the School of Engineering in terms of faculty size and laboratory infrastructure. The curriculum is continuously reviewed to adapt to evolving technological demands and to satisfy the needs of both national and international industry, integrating modern advances in electronics, computation, and automation into core mechanical systems.",
+    "dept_vision": "The Mechanical Engineering Division strives to be recognized globally for outstanding education and research, developing well-qualified engineers who are innovative, entrepreneurial, and successful in advanced fields of engineering and technology.",
+    "dept_mission": "Imparting quality education to students and enhancing their skills to make them globally competitive mechanical engineers.\n\nMaintaining vital, state-of-the-art research facilities to provide students and faculty with opportunities to create, interpret, apply, and disseminate knowledge.\n\nDeveloping linkages with world-class R&D organizations and educational institutions in India and abroad for excellence in teaching, research, and consultancy practices.",
+    "contact_address": "Division of Mechanical Engineering,\nSchool of Engineering, CUSAT,\nKalamassery, Cochin — 682022, Kerala, India",
+    "contact_map_url": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3928.9888200259837!2d76.3262693758364!3d10.038379272718131!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3b080c36395b2909%3A0xe107d6124504c553!2sSchool%20of%20Engineering%2C%20CUSAT!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin"
+  },
+  "activities": [
+    {
+      "title": "Technical Workshops & Hands-on Labs",
+      "description": "Industrial immersion sessions including Daikin HVAC systems, ANSYS FEA/CFD, CNC milling, and 3D printing masterclasses.",
+      "icon": "wrench",
+      "image": ""
+    },
+    {
+      "title": "Academic Resource Hub & Question Banks",
+      "description": "Previous question papers for CUSAT B.Tech Mechanical Engineering, sorted by semester and subject in the archive on this site.",
+      "icon": "book",
+      "image": ""
+    },
+    {
+      "title": "Technical Symposiums & Yantra Techfest",
+      "description": "Flagship student techfest events, robotics challenges (Robowars), design competitions, and technical paper presentations.",
+      "icon": "sparkles",
+      "image": ""
+    },
+    {
+      "title": "Career Mentorship & Core Placement Drives",
+      "description": "Alumni guidance, resume architecture workshops, technical interview preparation, and core company placement orientations.",
+      "icon": "graduation",
+      "image": ""
+    }
+  ],
+  "programs": [
+    {
+      "name": "B.Tech in Mechanical Engineering",
+      "degree": "B.Tech",
+      "duration": "4 Years (8 Semesters)",
+      "intake": "90 Seats",
+      "description": "Comprehensive undergraduate engineering program covering solid mechanics, thermodynamics, fluid machinery, CAD/CAM, and manufacturing technology."
+    },
+    {
+      "name": "M.Tech in Thermal Engineering",
+      "degree": "M.Tech",
+      "duration": "2 Years (4 Semesters)",
+      "intake": "18 Seats",
+      "description": "Postgraduate program in thermal sciences, computational fluid dynamics (CFD), cryogenic engineering, heat exchanger design, and energy systems."
+    },
+    {
+      "name": "M.Tech in Industrial Engineering & Management",
+      "degree": "M.Tech",
+      "duration": "2 Years (4 Semesters)",
+      "intake": "18 Seats",
+      "description": "Postgraduate specialization in supply chain engineering, operations research, total quality management, ergonomics, and production systems."
+    },
+    {
+      "name": "Ph.D. Doctoral Research Program",
+      "degree": "Ph.D.",
+      "duration": "3 - 5 Years",
+      "intake": "Research Fellowships",
+      "description": "Doctoral research in composite materials, microfluidics, tribology, thermal sciences, robotic kinematics, and advanced mechanical modeling."
+    }
+  ],
+  "labs": [
+    {
+      "name": "Thermal Engineering & IC Engines Laboratory",
+      "description": "Experimental facility for testing internal combustion engines, fuel properties, and heat transfer characteristics.",
+      "image": ""
+    },
+    {
+      "name": "Fluid Mechanics & Hydraulics Laboratory",
+      "description": "Hydrodynamic test facility for open-channel flow, pipe flow, and impulse and reaction hydraulic turbines.",
+      "image": ""
+    },
+    {
+      "name": "CAD / CAM & Robotics Center",
+      "description": "Computational facility for computer-aided design, geometric modeling, finite element analysis, and CNC machining.",
+      "image": ""
+    },
+    {
+      "name": "Metallurgy & Material Testing Laboratory",
+      "description": "Material testing facility for mechanical property evaluation of metals, polymers, and engineering specimens.",
+      "image": ""
+    },
+    {
+      "name": "Advanced Manufacturing & Machine Shop",
+      "description": "Machine shop facility equipped with conventional and specialized machine tools for engineering practice.",
+      "image": ""
+    },
+    {
+      "name": "Mechatronics & Instrumentation Laboratory",
+      "description": "Laboratory for sensors, instrumentation, pneumatic and hydraulic circuits, and microcontroller-based automation.",
+      "image": ""
+    }
+  ]
+}

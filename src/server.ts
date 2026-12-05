@@ -2,6 +2,10 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { getEnv } from "./server/env";
+import { isAdminPath, withAdminHeaders } from "./server/http";
+import { handleServerRoute } from "./server/routes";
+import { newNonce, withNonce, withSecurityHeaders } from "./server/headers";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -46,16 +50,40 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const url = new URL(request.url);
+    const workerEnv = getEnv(request);
+    const nonce = newNonce();
+    const headerOpts = {
+      nonce,
+      https: url.protocol === "https:",
+      // Emergency switch (Worker variable): drops only the Content-Security-Policy header.
+      cspOff:
+        String(workerEnv.CSP_MODE ?? "")
+          .trim()
+          .toLowerCase() === "off",
+    };
     try {
+      // /admin/api/*, /media/* and the alumni form endpoint are answered here (src/server/routes.ts).
+      const own = await handleServerRoute(request, workerEnv);
+      if (own) return withSecurityHeaders(own, headerOpts);
+
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const response = await normalizeCatastrophicSsrResponse(
+        // The router reads the nonce from this header and puts it on the framework's inline scripts.
+        await handler.fetch(withNonce(request, nonce), env, ctx),
+      );
+      // Dashboard pages (and their 404 when the dashboard is off): never cached, indexed or framed.
+      const isAdmin = isAdminPath(url.pathname);
+      return withSecurityHeaders(isAdmin ? withAdminHeaders(response) : response, headerOpts);
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return withSecurityHeaders(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        headerOpts,
+      );
     }
   },
 };

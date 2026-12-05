@@ -2,16 +2,14 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ChevronDown, Users, Info } from "lucide-react";
 
-// Gallery is now placed where Team was; Team is nested inside About MESAC
+// Team is nested inside About MESAC
 const links = [
   { to: "/", label: "HOME" },
-  { to: "/events", label: "EVENTS" },
-  { to: "/academy", label: "ACADEMY" },
+  { to: "/academy", label: "GPA CALCULATOR" },
   { to: "/archive", label: "ARCHIVE" },
   { to: "/mechanical-dept", label: "MECHANICAL DEPT." },
   { to: "/placements", label: "PLACEMENTS" },
   { to: "/achievements", label: "ACHIEVEMENTS" },
-  { to: "/gallery", label: "GALLERY" },
   { to: "/alumni", label: "ALUMNI" },
   { to: "/about-mesac", label: "ABOUT MESAC" },
 ] as const;
@@ -57,7 +55,7 @@ export function Navbar() {
           <Link to="/" className="flex items-center gap-2.5 group shrink-0">
             <div className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full overflow-hidden bg-white shadow-sm border border-border/80 flex items-center justify-center p-0.5 transition-opacity duration-200 group-hover:opacity-90 shrink-0">
               <img
-                src="/mesac-real-logo.png"
+                src="/mesac-logo-sm.webp"
                 alt="MESAC Logo"
                 className="h-full w-full object-contain"
                 onError={(e) => {
