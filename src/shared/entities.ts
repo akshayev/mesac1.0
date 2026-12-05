@@ -13,7 +13,8 @@ export type FieldKind =
   | "phone" // digits, spaces, dashes, leading +; 10-digit Indian numbers become +91...
   | "photo" // uploaded photo (/media/...), https image, Drive link or people/x.webp
   | "date" // YYYY-MM-DD (also DD/MM/YYYY, "14 Mar 2026")
-  | "list"; // semicolon list
+  | "list" // semicolon list
+  | "choice"; // one of `options`
 
 export interface FieldDef {
   name: string;
@@ -23,9 +24,12 @@ export interface FieldDef {
   max?: number;
   help?: string;
   placeholder?: string;
+  /** kind "choice": the allowed values, with the label shown in the dashboard. */
+  options?: Array<{ value: string; label: string }>;
 }
 
-export type EntityName = "team" | "achievements" | "placements" | "alumni";
+export type EntityName =
+  "team" | "achievements" | "placements" | "alumni" | "activities" | "programs" | "labs";
 
 export interface EntityDef {
   name: EntityName;
@@ -38,6 +42,8 @@ export interface EntityDef {
   /** Secondary text in the list. */
   detailFields: string[];
   fields: FieldDef[];
+  /** The photo field, if the entity has one (unused-photo cleanup, list thumbnails). */
+  photoField?: string;
   /**
    * False for alumni: their names and contacts never go into the activity log, even as a label.
    * The other entities are already public, so their name/title is a useful, harmless label.
@@ -45,9 +51,24 @@ export interface EntityDef {
   auditLabel: boolean;
 }
 
+/** Icons an About-page activity card can use (the page maps each value to a lucide icon). */
+export const ACTIVITY_ICONS = [
+  { value: "sparkles", label: "Sparkles" },
+  { value: "wrench", label: "Wrench" },
+  { value: "book", label: "Book" },
+  { value: "graduation", label: "Graduation cap" },
+  { value: "users", label: "People" },
+  { value: "target", label: "Target" },
+  { value: "trophy", label: "Trophy" },
+  { value: "lightbulb", label: "Light bulb" },
+  { value: "calendar", label: "Calendar" },
+  { value: "cpu", label: "Chip" },
+];
+
 export const ENTITIES: Record<EntityName, EntityDef> = {
   team: {
     name: "team",
+    photoField: "photo",
     title: "Team",
     singular: "team member",
     labelField: "name",
@@ -81,6 +102,7 @@ export const ENTITIES: Record<EntityName, EntityDef> = {
   },
   achievements: {
     name: "achievements",
+    photoField: "image",
     title: "Achievements",
     singular: "achievement",
     labelField: "title",
@@ -97,6 +119,7 @@ export const ENTITIES: Record<EntityName, EntityDef> = {
   },
   placements: {
     name: "placements",
+    photoField: "photo",
     title: "Placements",
     singular: "placement",
     labelField: "name",
@@ -113,6 +136,7 @@ export const ENTITIES: Record<EntityName, EntityDef> = {
   },
   alumni: {
     name: "alumni",
+    photoField: "photo",
     title: "Alumni",
     singular: "alumnus",
     labelField: "name",
@@ -149,6 +173,62 @@ export const ENTITIES: Record<EntityName, EntityDef> = {
       },
     ],
   },
+  activities: {
+    name: "activities",
+    title: "About page: activity cards",
+    singular: "activity card",
+    labelField: "title",
+    detailFields: ["icon"],
+    photoField: "image",
+    auditLabel: true,
+    fields: [
+      { name: "title", label: "Title", kind: "text", required: true, max: 120 },
+      { name: "description", label: "Description", kind: "longtext", max: 600 },
+      {
+        name: "icon",
+        label: "Icon",
+        kind: "choice",
+        options: ACTIVITY_ICONS,
+        help: "Shown when there is no image.",
+      },
+      { name: "image", label: "Image", kind: "photo", help: "Optional. Replaces the icon." },
+    ],
+  },
+  programs: {
+    name: "programs",
+    title: "Department page: programs",
+    singular: "program",
+    labelField: "name",
+    detailFields: ["degree", "duration"],
+    auditLabel: true,
+    fields: [
+      { name: "name", label: "Program name", kind: "text", required: true, max: 160 },
+      { name: "degree", label: "Degree", kind: "text", max: 40, placeholder: "e.g. B.Tech" },
+      {
+        name: "duration",
+        label: "Duration",
+        kind: "text",
+        max: 80,
+        placeholder: "e.g. 4 Years (8 Semesters)",
+      },
+      { name: "intake", label: "Intake", kind: "text", max: 80, placeholder: "e.g. 90 Seats" },
+      { name: "description", label: "Description", kind: "longtext", max: 1000 },
+    ],
+  },
+  labs: {
+    name: "labs",
+    title: "Department page: laboratories",
+    singular: "laboratory",
+    labelField: "name",
+    detailFields: [],
+    photoField: "image",
+    auditLabel: true,
+    fields: [
+      { name: "name", label: "Laboratory name", kind: "text", required: true, max: 160 },
+      { name: "description", label: "Description", kind: "longtext", max: 1000 },
+      { name: "image", label: "Image", kind: "photo", help: "Optional." },
+    ],
+  },
 };
 
 export const ENTITY_NAMES = Object.keys(ENTITIES) as EntityName[];
@@ -157,30 +237,177 @@ export function isEntityName(v: unknown): v is EntityName {
   return typeof v === "string" && Object.prototype.hasOwnProperty.call(ENTITIES, v);
 }
 
+/**
+ * Where each setting is edited in the dashboard. "general" is the Settings section; the others are the
+ * page sections (Home page, About page, Department page, Contact & privacy).
+ */
+export type SettingGroup = "home" | "about" | "department" | "contact" | "general";
+
+export interface SettingLabel {
+  label: string;
+  group: SettingGroup;
+  /** What the box does, including what happens when it is empty. */
+  help?: string;
+  long?: boolean;
+}
+
+const BUILT_IN = "Empty: the built-in text is shown.";
+const PARAS = "A blank line starts a new paragraph. Plain text only: no HTML, formatting or links.";
+
 /** Labels for the settings keys (the keys themselves come from scripts/lib/validate.mjs SETTING_KEYS). */
-export const SETTING_LABELS: Record<string, { label: string; help?: string; long?: boolean }> = {
-  hero_title: { label: "Home: headline" },
-  hero_subtitle: { label: "Home: sentence under the headline", long: true },
-  stat_members: { label: "Home number 1 (members)" },
-  stat_members_label: { label: "Home number 1 label", help: "Default: Members" },
-  stat_papers: { label: "Home number 2 (papers)" },
-  stat_papers_label: { label: "Home number 2 label", help: "Default: Question papers" },
-  stat_placements: { label: "Home number 3 (placements)" },
-  stat_placements_label: { label: "Home number 3 label", help: "Default: Placements" },
+export const SETTING_LABELS: Record<string, SettingLabel> = {
+  hero_title: { label: "Headline", group: "home", help: BUILT_IN },
+  hero_subtitle: {
+    label: "Sentence under the headline",
+    group: "home",
+    long: true,
+    help: BUILT_IN,
+  },
+  hero_badge: {
+    label: "Small badge above the headline",
+    group: "home",
+    help: `${BUILT_IN} (School of Engineering · CUSAT)`,
+  },
+  hero_image: {
+    label: "Background image",
+    group: "home",
+    help: "Wide photo, resized to at most 1600 px (400 KB). Empty: the built-in photo is shown.",
+  },
+  hero_image_alt: {
+    label: "Background image description (alt text)",
+    group: "home",
+    help: "Describe the photo for screen readers. Empty: the photo is treated as decoration.",
+  },
+  hero_cta1_label: {
+    label: "Button 1 text",
+    group: "home",
+    help: "Empty: this button is hidden.",
+  },
+  hero_cta1_link: {
+    label: "Button 1 link",
+    group: "home",
+    help: "https://... or a page like /archive. Empty: /archive.",
+  },
+  hero_cta2_label: {
+    label: "Button 2 text",
+    group: "home",
+    help: "Empty: this button is hidden.",
+  },
+  hero_cta2_link: {
+    label: "Button 2 link",
+    group: "home",
+    help: "https://... or a page like /team. Empty: /team.",
+  },
+  stat_members: { label: "Number 1 (members)", group: "home", help: "Empty: hidden." },
+  stat_members_label: { label: "Number 1 label", group: "home", help: "Empty: Members" },
+  stat_papers: { label: "Number 2 (papers)", group: "home", help: "Empty: hidden." },
+  stat_papers_label: { label: "Number 2 label", group: "home", help: "Empty: Question papers" },
+  stat_placements: { label: "Number 3 (placements)", group: "home", help: "Empty: hidden." },
+  stat_placements_label: { label: "Number 3 label", group: "home", help: "Empty: Placements" },
+  announcement_text: {
+    label: "Announcement banner text",
+    group: "home",
+    long: true,
+    help: "Empty: no banner.",
+  },
+  announcement_link: {
+    label: "Announcement link",
+    group: "home",
+    help: "https://... or a page like /archive. Empty: no link.",
+  },
+  about_intro: {
+    label: "History & establishment",
+    group: "about",
+    long: true,
+    help: `${PARAS} ${BUILT_IN}`,
+  },
+  about_objectives: {
+    label: "Objectives (one per paragraph)",
+    group: "about",
+    long: true,
+    help: `Each paragraph is one bullet point. ${PARAS} ${BUILT_IN}`,
+  },
+  patron_name: { label: "Patron name", group: "about", help: BUILT_IN },
+  patron_title: { label: "Patron position", group: "about", help: BUILT_IN },
+  patron_photo: {
+    label: "Patron photo",
+    group: "about",
+    help: "Empty: an icon is shown instead.",
+  },
+  patron_photo_alt: {
+    label: "Patron photo description (alt text)",
+    group: "about",
+    help: "Empty: the patron's name is used.",
+  },
+  patron_message: {
+    label: "Patron message",
+    group: "about",
+    long: true,
+    help: `${PARAS} Empty: no message.`,
+  },
+  dept_name: { label: "Division name", group: "department", help: BUILT_IN },
+  dept_established: { label: "Year established", group: "department", help: BUILT_IN },
+  dept_summary: {
+    label: "About the division",
+    group: "department",
+    long: true,
+    help: `${PARAS} ${BUILT_IN}`,
+  },
+  dept_vision: {
+    label: "Vision",
+    group: "department",
+    long: true,
+    help: `${PARAS} ${BUILT_IN}`,
+  },
+  dept_mission: {
+    label: "Mission (one point per paragraph)",
+    group: "department",
+    long: true,
+    help: `Each paragraph is one bullet point. ${PARAS} ${BUILT_IN}`,
+  },
   contact_email: {
     label: "Contact email",
-    help: "Contact page, report-a-problem and removal links",
+    group: "contact",
+    help: "Contact page, report-a-problem and removal links. Empty: the built-in address.",
   },
-  contact_phone: { label: "Contact phone", help: "Shown on the Contact page" },
-  instagram_url: { label: "Instagram link" },
-  linkedin_url: { label: "LinkedIn page link" },
-  report_form_url: { label: "Report-a-problem Google Form link" },
+  contact_phone: {
+    label: "Contact phone",
+    group: "contact",
+    help: "Shown on the Contact page. Empty: hidden.",
+  },
+  contact_address: {
+    label: "Postal address",
+    group: "contact",
+    long: true,
+    help: `Each line is kept as typed. Plain text only. ${BUILT_IN}`,
+  },
+  contact_map_url: {
+    label: "Google Maps embed link",
+    group: "contact",
+    help: "In Google Maps: Share → Embed a map → copy only the https://www.google.com/maps/embed?... address from the code. Empty: the built-in map.",
+  },
+  privacy_body: {
+    label: "Privacy page: extra notes",
+    group: "contact",
+    long: true,
+    help: `Shown after the fixed privacy sections, which stay in the code because they must match what the site really does. Only admins can change this. ${PARAS} Empty: no extra notes.`,
+  },
+  instagram_url: { label: "Instagram link", group: "general", help: "Empty: hidden." },
+  linkedin_url: { label: "LinkedIn page link", group: "general", help: "Empty: hidden." },
+  report_form_url: {
+    label: "Report-a-problem Google Form link",
+    group: "general",
+    help: "Empty: the report button opens an email instead.",
+  },
   report_form_file_entry: {
     label: "Form field for the file name",
+    group: "general",
     help: "Looks like entry.123456789",
   },
-  placement_brochure_url: { label: "Placement brochure link" },
-  announcement_text: { label: "Announcement banner text", long: true },
-  announcement_link: { label: "Announcement link", help: "https://... or a page like /archive" },
-  footer_text: { label: "Extra footer line" },
+  placement_brochure_url: {
+    label: "Placement brochure link",
+    group: "general",
+    help: "Empty: hidden.",
+  },
+  footer_text: { label: "Extra footer line", group: "general", help: "Empty: hidden." },
 };

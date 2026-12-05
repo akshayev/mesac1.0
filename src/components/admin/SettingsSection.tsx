@@ -6,7 +6,15 @@ import { ApiError, api, errorText, type Me } from "./api";
 import { CleanupCard, RefreshCard } from "./MaintenanceCards";
 import { BTN_PRIMARY, CARD, Field, INPUT, Notice } from "./ui";
 
-const HINT = { text: undefined, email: "email", url: "url", link: "text" } as const;
+const HINT = {
+  text: undefined,
+  longtext: undefined,
+  email: "email",
+  url: "url",
+  link: "text",
+  photo: "text",
+  embed: "url",
+} as const;
 
 export function SettingsSection({ me }: { me: Me }) {
   const uid = useId();

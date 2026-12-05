@@ -571,3 +571,172 @@ test("unexpected database errors are logged by class only, never their message",
   }
   assert.deepEqual(lines, ["admin api error D1Error"]);
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// Page content (hero, About, Department, Contact, Privacy)
+
+const upload = (call, bytes, profile) =>
+  call("POST", `/admin/api/upload${profile ? `?profile=${profile}` : ""}`, {
+    raw: bytes,
+    headers: { "content-type": "image/webp" },
+  });
+
+test("privacy_body: admins can change it, editors get 403 and nothing is saved", async () => {
+  const { call } = await site();
+  const denied = await call("PUT", "/admin/api/settings", {
+    as: "editor",
+    body: { privacy_body: "Editor text", hero_badge: "Also refused" },
+  });
+  assert.equal(denied.status, 403);
+  assert.match(denied.data.errors.privacy_body, /admin/);
+  const after = (await call("GET", "/admin/api/settings", { as: "editor" })).data.values;
+  assert.ok(!("privacy_body" in after) && !("hero_badge" in after), "nothing saved");
+
+  // Editors can still change every other page text.
+  const ok = await call("PUT", "/admin/api/settings", {
+    as: "editor",
+    body: { hero_badge: "Editor badge", about_intro: "One.\n\nTwo." },
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.values.about_intro, "One.\n\nTwo.", "paragraphs are kept");
+
+  const admin = await call("PUT", "/admin/api/settings", {
+    body: { privacy_body: "Line one.\n\nLine two." },
+  });
+  assert.equal(admin.status, 200);
+  assert.equal(admin.data.values.privacy_body, "Line one.\n\nLine two.");
+  assert.equal(
+    (await call("PUT", "/admin/api/settings", { body: { privacy_body: "a".repeat(6001) } })).status,
+    400,
+  );
+});
+
+test("settings: long-text caps, map embed check, cleared button label is stored empty", async () => {
+  const { call } = await site();
+  const long = await call("PUT", "/admin/api/settings", {
+    body: { dept_summary: "a".repeat(2001) },
+  });
+  assert.equal(long.status, 400);
+  assert.match(long.data.errors.dept_summary, /2000/);
+  const badMap = await call("PUT", "/admin/api/settings", {
+    body: { contact_map_url: "https://www.google.com.evil.com/maps/embed?pb=1" },
+  });
+  assert.equal(badMap.status, 400);
+  assert.equal(
+    (
+      await call("PUT", "/admin/api/settings", {
+        body: { contact_map_url: "https://www.google.com/maps/embed?pb=1" },
+      })
+    ).status,
+    200,
+  );
+
+  await call("PUT", "/admin/api/settings", { body: { hero_cta1_label: "Go", hero_badge: "B" } });
+  const cleared = await call("PUT", "/admin/api/settings", {
+    body: { hero_cta1_label: "", hero_badge: "" },
+  });
+  assert.deepEqual(cleared.data.changed.sort(), ["hero_badge", "hero_cta1_label"]);
+  assert.equal(cleared.data.values.hero_cta1_label, "", "kept as empty: the button is hidden");
+  assert.ok(!("hero_badge" in cleared.data.values), "removed: the built-in text is shown");
+  const again = await call("PUT", "/admin/api/settings", { body: { hero_cta1_label: "" } });
+  assert.deepEqual(again.data.changed, [], "clearing twice is not a change");
+});
+
+test("hero upload profile: 400 KB only with profile=hero, and only into hero_image", async () => {
+  const { call, env } = await site();
+  assert.equal((await upload(call, webp(300 * 1024 + 1))).status, 413, "normal photos: 300 KB");
+  assert.equal((await upload(call, webp(400 * 1024 + 1), "hero")).status, 413, "hero: 400 KB");
+  assert.equal((await upload(call, webp(100), "huge")).status, 400, "unknown profile");
+  const big = await upload(call, webp(350 * 1024), "hero");
+  assert.equal(big.status, 201);
+
+  // The 350 KB file is accepted as the home page background...
+  const hero = await call("PUT", "/admin/api/settings", { body: { hero_image: big.data.path } });
+  assert.equal(hero.status, 200);
+  // ...but not as any other photo.
+  const patron = await call("PUT", "/admin/api/settings", {
+    body: { patron_photo: big.data.path },
+  });
+  assert.equal(patron.status, 400);
+  assert.match(patron.data.errors.patron_photo, /300 KB/);
+  const team = await call("POST", "/admin/api/content/team", {
+    body: { name: "SAMPLE", photo: big.data.path },
+  });
+  assert.equal(team.status, 400);
+  assert.match(team.data.errors.photo, /300 KB/);
+  const lab = await call("POST", "/admin/api/content/labs", {
+    body: { name: "SAMPLE Lab", image: big.data.path },
+  });
+  assert.equal(lab.status, 400);
+
+  // Replacing the background deletes the old upload once nothing uses it.
+  const small = (await upload(call, webp(100), "hero")).data.path;
+  await call("PUT", "/admin/api/settings", { body: { hero_image: small } });
+  assert.equal(env.MEDIA.objects.has(big.data.path.slice(7)), false, "old background removed");
+});
+
+test("a photo used by a setting is not deleted with a content row, nor by the unused-photo list", async () => {
+  const { call, env } = await site();
+  const path = (await upload(call, webp(100))).data.path;
+  await call("PUT", "/admin/api/settings", { body: { patron_photo: path } });
+  const lab = (
+    await call("POST", "/admin/api/content/labs", { body: { name: "SAMPLE Lab", image: path } })
+  ).data.item;
+  await call("DELETE", `/admin/api/content/labs/${lab.id}`);
+  assert.ok(env.MEDIA.objects.has(path.slice(7)), "still the patron photo");
+  const activity = (
+    await call("POST", "/admin/api/content/activities", {
+      body: { title: "SAMPLE", icon: "wrench", image: path },
+    })
+  ).data.item;
+  await call("PUT", "/admin/api/settings", { body: { patron_photo: "" } });
+  assert.ok(env.MEDIA.objects.has(path.slice(7)), "still used by the activity card");
+  await call("DELETE", `/admin/api/content/activities/${activity.id}`);
+  assert.equal(env.MEDIA.objects.has(path.slice(7)), false, "now unused: removed");
+});
+
+test("activities, programs and labs: create, validate, reorder, hide, public lists", async () => {
+  const { call, env } = await site();
+  const bad = await call("POST", "/admin/api/content/activities", {
+    body: { title: "SAMPLE", icon: "<script>" },
+  });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.errors.icon, /choices/);
+  assert.equal(
+    (await call("POST", "/admin/api/content/programs", { body: { degree: "B.Tech" } })).status,
+    400,
+    "name is required",
+  );
+  const a = (
+    await call("POST", "/admin/api/content/programs", {
+      as: "editor",
+      body: { name: "SAMPLE A", degree: "B.Tech", intake: "90 Seats" },
+    })
+  ).data.item;
+  const b = (await call("POST", "/admin/api/content/programs", { body: { name: "SAMPLE B" } })).data
+    .item;
+  assert.deepEqual(
+    (await call("POST", `/admin/api/content/programs/${b.id}/move`, { body: { direction: "up" } }))
+      .data,
+    { moved: true },
+  );
+  await call("PUT", `/admin/api/content/programs/${a.id}`, { body: { visible: false } });
+  invalidatePublicCache();
+  const programs = await getPublicContent("programs", env);
+  assert.deepEqual(
+    programs.map((p) => p.name),
+    ["SAMPLE B"],
+  );
+  assert.ok(
+    (await call("DELETE", `/admin/api/content/labs/${"a".repeat(32)}`, { as: "editor" })).status ===
+      404,
+  );
+  const audit = (await call("GET", "/admin/api/audit")).data.entries;
+  assert.ok(audit.some((e) => e.entity === "programs" && e.label === "SAMPLE A"));
+});
+
+test("without the database, pages get the built-in lists", async () => {
+  const labs = await getPublicContent("labs", {});
+  assert.equal(labs, SNAPSHOTS.labs);
+  assert.ok(labs.length > 0 && labs[0].order === 1);
+});

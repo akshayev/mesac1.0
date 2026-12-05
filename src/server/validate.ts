@@ -66,6 +66,10 @@ function checkField(field: FieldDef, raw: unknown): { value: FieldValue } | { er
         : { error: "is not a date (use YYYY-MM-DD)" };
     case "list":
       return { value: parseList(text).join("; ") };
+    case "choice":
+      return field.options?.some((o) => o.value === text)
+        ? { value: text }
+        : { error: "is not one of the choices" };
   }
 }
 

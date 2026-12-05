@@ -4,8 +4,10 @@
 
 import { parseCsvObjects } from "./csv.mjs";
 import {
+  KEEP_EMPTY_SETTINGS,
   SETTING_KEYS,
   settingProblem,
+  settingValue,
   contactEmail,
   linkedinUrl,
   normalizePhone,
@@ -217,6 +219,11 @@ export function normalizeSettings(text) {
     const value = (row.value ?? "").trim();
     const note = (message) =>
       issues.push({ tab: "settings", line: row._line, level: "warn", message });
+    // A button label row with an empty value hides that button (see KEEP_EMPTY_SETTINGS).
+    if (key && !value && KEEP_EMPTY_SETTINGS.has(key)) {
+      values[key] = "";
+      continue;
+    }
     if (!key || !value) continue;
     if (!SETTING_KEYS[key]) {
       note(`unknown key "${key}" ignored`);
@@ -227,7 +234,7 @@ export function normalizeSettings(text) {
       note(`${key} "${value.slice(0, 60)}" ${problem}; ignored`);
       continue;
     }
-    values[key] = value;
+    values[key] = settingValue(key, value);
   }
   return { items: values, issues };
 }

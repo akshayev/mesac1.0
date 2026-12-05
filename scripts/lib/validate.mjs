@@ -203,39 +203,114 @@ export function spellingUnifier() {
   };
 }
 
-/** Keys the site reads from the settings tab. Anything else is reported but kept out of the snapshot. */
+/**
+ * The Google Maps embed shown on the Contact page (it goes inside an iframe, so it is checked strictly):
+ * https, hostname exactly www.google.com, path exactly /maps/embed, no user name, password or port.
+ * The URL is parsed, so www.google.com.evil.com, evil.com/www.google.com and http:// all fail.
+ */
+export function mapEmbedUrl(v) {
+  const s = String(v ?? "").trim();
+  if (!/^https:\/\//i.test(s)) return "";
+  let url;
+  try {
+    url = new URL(s);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return "";
+  if (url.hostname !== "www.google.com" || url.pathname !== "/maps/embed") return "";
+  return url.toString();
+}
+
+/**
+ * Keys the site reads from the settings tab. Anything else is reported but kept out of the snapshot.
+ * Kinds: "text" one line; "longtext" several paragraphs (shown as plain text, never HTML); "email";
+ * "url" an http(s) link; "link" an https link or a /path on this site; "photo" an image (see photoUrl);
+ * "embed" a Google Maps embed link (see mapEmbedUrl).
+ */
 export const SETTING_KEYS = {
   hero_title: "text",
   hero_subtitle: "text",
+  hero_badge: "text",
+  hero_image: "photo",
+  hero_image_alt: "text",
+  hero_cta1_label: "text",
+  hero_cta1_link: "link",
+  hero_cta2_label: "text",
+  hero_cta2_link: "link",
   stat_members: "text",
   stat_members_label: "text",
   stat_papers: "text",
   stat_papers_label: "text",
   stat_placements: "text",
   stat_placements_label: "text",
+  announcement_text: "text",
+  announcement_link: "link",
+  about_intro: "longtext",
+  about_objectives: "longtext",
+  patron_name: "text",
+  patron_title: "text",
+  patron_photo: "photo",
+  patron_photo_alt: "text",
+  patron_message: "longtext",
+  dept_name: "text",
+  dept_established: "text",
+  dept_summary: "longtext",
+  dept_vision: "longtext",
+  dept_mission: "longtext",
   contact_email: "email",
   contact_phone: "text",
+  contact_address: "longtext",
+  contact_map_url: "embed",
+  privacy_body: "longtext",
   instagram_url: "url",
   linkedin_url: "url",
   report_form_url: "url",
   report_form_file_entry: "text",
   placement_brochure_url: "url",
-  announcement_text: "text",
-  announcement_link: "link",
   footer_text: "text",
 };
 
+/** Keys only the admin role may change (editors see them read-only). The server enforces this. */
+export const ADMIN_ONLY_SETTINGS = new Set(["privacy_body"]);
+
+/**
+ * Keys where an empty value means "hide this" rather than "use the built-in text". Clearing one stores an
+ * empty value (instead of deleting the key), so the page can tell "hidden" from "never set".
+ */
+export const KEEP_EMPTY_SETTINGS = new Set(["hero_cta1_label", "hero_cta2_label"]);
+
+/** Longest allowed value for a key, in characters. */
+export function settingMax(key) {
+  if (key === "privacy_body") return 6000;
+  return SETTING_KEYS[key] === "longtext" ? 2000 : 500;
+}
+
 /**
  * Why a settings value is not acceptable for a known key, or "" when it is fine.
- * "email" -> an email; "url" -> an http(s) link; "link" -> an http(s) link or a /path on this site.
+ * "email" -> an email; "url" -> an http(s) link; "link" -> an http(s) link or a /path on this site;
+ * "photo" -> a usable image link; "embed" -> a Google Maps embed link. Every key has a length cap.
  */
 export function settingProblem(key, value) {
   const kind = SETTING_KEYS[key];
   if (!kind) return "is not a known setting";
+  const max = settingMax(key);
+  if (String(value ?? "").length > max) return `must be at most ${max} characters`;
   if (kind === "email" && !contactEmail(value)) return "is not an email";
   if (kind === "url" && !safeUrl(value)) return "is not an http(s) link";
   if (kind === "link" && !siteLink(value)) return "must be an https:// link or a /path";
+  if (kind === "photo" && !photoUrl(value)) return "is not a usable image link";
+  if (kind === "embed" && !mapEmbedUrl(value))
+    return "must be a Google Maps embed link (https://www.google.com/maps/embed?...)";
   return "";
+}
+
+/** The form a valid value is stored in: photo and map links normalised, everything else unchanged. */
+export function settingValue(key, value) {
+  const kind = SETTING_KEYS[key];
+  if (kind === "photo") return photoUrl(value);
+  if (kind === "embed") return mapEmbedUrl(value);
+  return value;
 }
 
 /** CF_ACCESS_TEAM_DOMAIN may be "mesac", "mesac.cloudflareaccess.com" or "https://mesac.cloudflareaccess.com/". */

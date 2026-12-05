@@ -46,5 +46,36 @@ export interface AlumniEntry {
   order: number | null;
 }
 
-/** Raw key/value pairs from the settings tab (only known keys, non-empty). */
+/**
+ * Raw key/value pairs from the settings tab (only known keys). Values are non-empty, except a button label
+ * (KEEP_EMPTY_SETTINGS) that was cleared on purpose to hide the button.
+ */
 export type SettingsValues = Partial<Record<string, string>>;
+
+/**
+ * Page lists edited only in the admin dashboard (D1). Without the database, the pages show the built-in
+ * lists in src/data/page-defaults.json.
+ */
+export interface ActivityCard {
+  title: string;
+  description: string;
+  icon: string; // one of ACTIVITY_ICONS (src/shared/entities.ts)
+  image: string; // "" -> show the icon
+  order: number | null;
+}
+
+export interface ProgramEntry {
+  name: string;
+  degree: string;
+  duration: string;
+  intake: string;
+  description: string;
+  order: number | null;
+}
+
+export interface LabEntry {
+  name: string;
+  description: string;
+  image: string;
+  order: number | null;
+}

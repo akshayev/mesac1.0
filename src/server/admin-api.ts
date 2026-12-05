@@ -11,7 +11,8 @@
  *   GET    /admin/api/settings | PUT /admin/api/settings
  *   GET    /admin/api/admins | POST /admin/api/admins | PUT, DELETE /admin/api/admins/<id>   (admin role only)
  *   GET    /admin/api/audit?before=<iso time>
- *   POST   /admin/api/upload                       raw image bytes, Content-Type image/jpeg|png|webp
+ *   POST   /admin/api/upload[?profile=hero]        raw image bytes, Content-Type image/jpeg|png|webp
+ *                                                   (300 KB; 400 KB with profile=hero, for hero_image only)
  */
 import { ENTITIES, isEntityName, type EntityName } from "../shared/entities.ts";
 import { authenticate, hasRole, type AdminUser, type VerifyDeps } from "./auth.ts";
@@ -30,7 +31,16 @@ import {
   readJson,
   readLimited,
 } from "./http.ts";
-import { deletePhotoIfUnused, hasMedia, MAX_UPLOAD_BYTES, storeUpload } from "./media.ts";
+import {
+  deletePhotoIfUnused,
+  hasMedia,
+  MAX_HERO_UPLOAD_BYTES,
+  MAX_UPLOAD_BYTES,
+  photoSizeProblem,
+  storeUpload,
+  uploadLimit,
+} from "./media.ts";
+import { PHOTO_SETTING_KEYS } from "./sql.ts";
 import { invalidatePublicCache } from "./public-data.ts";
 import {
   approveSubmission,
@@ -43,17 +53,41 @@ import {
 } from "./submissions.ts";
 
 const JSON_LIMIT = 32 * 1024;
-const JSON_LIMIT_LONG = 64 * 1024; // achievements (long descriptions)
+const JSON_LIMIT_LONG = 64 * 1024; // achievements and settings (long texts)
 const ID = /^[0-9a-f]{32}$/;
 
 type Env = AdminEnv & { DB: D1Database };
 
-const PHOTO_FIELD: Record<EntityName, string> = {
-  team: "photo",
-  achievements: "image",
-  placements: "photo",
-  alumni: "photo",
-};
+/** The entity's photo field, or "" when it has none (programs). */
+const photoField = (entity: EntityName) => ENTITIES[entity].photoField ?? "";
+
+/** Body field -> size problem, for an uploaded photo that is over the 300 KB limit (see media.ts). */
+async function contentPhotoProblem(env: Env, entity: EntityName, body: unknown) {
+  const field = photoField(entity);
+  if (!field || !body || typeof body !== "object") return null;
+  const problem = await photoSizeProblem(
+    env,
+    (body as Record<string, unknown>)[field],
+    MAX_UPLOAD_BYTES,
+  );
+  return problem
+    ? {
+        [field]: `${ENTITIES[entity].fields.find((f) => f.name === field)?.label ?? field} ${problem}.`,
+      }
+    : null;
+}
+
+/** The same check for the photo settings: hero_image may be 400 KB, patron_photo 300 KB. */
+async function settingsPhotoProblem(env: Env, body: unknown) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const errs: Record<string, string> = {};
+  for (const key of PHOTO_SETTING_KEYS) {
+    const max = key === "hero_image" ? MAX_HERO_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+    const problem = await photoSizeProblem(env, (body as Record<string, unknown>)[key], max);
+    if (problem) errs[key] = problem;
+  }
+  return Object.keys(errs).length ? errs : null;
+}
 
 const errors = (status: number, errs: Record<string, string>) => json({ errors: errs }, status);
 const forbidden = () => json({ error: "Your role cannot do this." }, 403);
@@ -122,12 +156,10 @@ async function route(
     if (!b) {
       if (method === "GET") return json({ items: await db.listContent(env.DB, entity) });
       if (method === "POST") {
-        const r = await db.createContent(
-          env.DB,
-          entity,
-          await readJson(request, limit),
-          user.email,
-        );
+        const body = await readJson(request, limit);
+        const tooBig = await contentPhotoProblem(env, entity, body);
+        if (tooBig) return errors(400, tooBig);
+        const r = await db.createContent(env.DB, entity, body, user.email);
         if (!r.ok) return errors(r.status, r.errors);
         await audit({
           action: "create",
@@ -163,13 +195,10 @@ async function route(
     }
     if (c) return null;
     if (method === "PUT") {
-      const r = await db.updateContent(
-        env.DB,
-        entity,
-        b,
-        await readJson(request, limit),
-        user.email,
-      );
+      const body = await readJson(request, limit);
+      const tooBig = await contentPhotoProblem(env, entity, body);
+      if (tooBig) return errors(400, tooBig);
+      const r = await db.updateContent(env.DB, entity, b, body, user.email);
       if (!r.ok) return errors(r.status, r.errors);
       if (r.changed.length) {
         const onlyVisibility = r.changed.length === 1 && r.changed[0] === "visible";
@@ -182,8 +211,8 @@ async function route(
           fields: r.changed,
         });
         invalidatePublicCache();
-        const field = PHOTO_FIELD[entity];
-        if (r.previous && r.previous[field] !== r.item[field])
+        const field = photoField(entity);
+        if (field && r.previous && r.previous[field] !== r.item[field])
           await deletePhotoIfUnused(env, r.previous[field], url.origin);
       }
       return json({ item: r.item });
@@ -200,7 +229,8 @@ async function route(
         fields: [],
       });
       invalidatePublicCache();
-      await deletePhotoIfUnused(env, removed[PHOTO_FIELD[entity]], url.origin);
+      const field = photoField(entity);
+      if (field) await deletePhotoIfUnused(env, removed[field], url.origin);
       return json({ deleted: true });
     }
     return null;
@@ -209,8 +239,11 @@ async function route(
   if (section === "settings" && !a) {
     if (method === "GET") return json({ values: await db.readSettings(env.DB) });
     if (method === "PUT") {
-      const r = await db.saveSettings(env.DB, await readJson(request, JSON_LIMIT), user.email);
-      if (!r.ok) return errors(400, r.errors);
+      const body = await readJson(request, JSON_LIMIT_LONG);
+      const tooBig = await settingsPhotoProblem(env, body);
+      if (tooBig) return errors(400, tooBig);
+      const r = await db.saveSettings(env.DB, body, user.email, user.role);
+      if (!r.ok) return errors(r.status, r.errors);
       if (r.changed.length) {
         await audit({
           action: "update",
@@ -219,6 +252,8 @@ async function route(
           fields: r.changed,
         });
         invalidatePublicCache();
+        for (const key of PHOTO_SETTING_KEYS)
+          if (r.changed.includes(key)) await deletePhotoIfUnused(env, r.previous[key], url.origin);
       }
       return json({ values: await db.readSettings(env.DB), changed: r.changed });
     }
@@ -345,8 +380,12 @@ async function route(
   }
 
   if (section === "upload" && !a && method === "POST") {
-    const bytes = await readLimited(request, MAX_UPLOAD_BYTES);
-    const r = await storeUpload(env, request.headers.get("content-type") ?? "", bytes);
+    const param = url.searchParams.get("profile");
+    if (param !== null && param !== "hero")
+      return errors(400, { profile: "must be hero or absent" });
+    const profile = param === "hero" ? "hero" : "photo";
+    const bytes = await readLimited(request, uploadLimit(profile));
+    const r = await storeUpload(env, request.headers.get("content-type") ?? "", bytes, profile);
     if (!r.ok) return json({ error: r.error }, r.status);
     await audit({ action: "upload", entity: "media", entityId: r.path.slice(7), fields: [] });
     return json({ path: r.path }, 201);

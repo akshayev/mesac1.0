@@ -18,6 +18,9 @@ export const PUBLIC_KINDS: PublicKind[] = [
   "placements",
   "alumni",
   "settings",
+  "activities",
+  "programs",
+  "labs",
 ];
 export const CACHE_MS = 60_000;
 

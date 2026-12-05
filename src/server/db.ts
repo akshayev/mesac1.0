@@ -4,16 +4,35 @@
  * not care where the data came from.
  */
 import { ENTITIES, type EntityName } from "../shared/entities.ts";
-import type { AchievementEntry, AlumniEntry, PlacementEntry, TeamPerson } from "../types/site.ts";
+import type {
+  AchievementEntry,
+  ActivityCard,
+  AlumniEntry,
+  LabEntry,
+  PlacementEntry,
+  ProgramEntry,
+  TeamPerson,
+} from "../types/site.ts";
 import {
+  ADMIN_ONLY_SETTINGS,
+  KEEP_EMPTY_SETTINGS,
   parseList,
+  settingMax,
   settingProblem,
   SETTING_KEYS,
+  settingValue,
   spellingUnifier,
   strictEmail,
 } from "../../scripts/lib/validate.mjs";
 import type { D1Database } from "./env.ts";
-import { ADMIN_SQL, AUDIT_SQL, PHOTO_REFERENCES, SETTINGS_SQL, SQL } from "./sql.ts";
+import {
+  ADMIN_SQL,
+  AUDIT_SQL,
+  PHOTO_REFERENCE_BINDS,
+  PHOTO_REFERENCES,
+  SETTINGS_SQL,
+  SQL,
+} from "./sql.ts";
 import { cleanText, validateContent, type FieldErrors, type Values } from "./validate.ts";
 
 type Row = Record<string, unknown>;
@@ -175,7 +194,7 @@ export async function moveContent(
 export async function photoReferences(db: D1Database, path: string): Promise<number> {
   const row = await db
     .prepare(PHOTO_REFERENCES)
-    .bind(path, path, path, path)
+    .bind(...Array<string>(PHOTO_REFERENCE_BINDS).fill(path))
     .first<{ n: number }>();
   return Number(row?.n ?? 0);
 }
@@ -189,6 +208,9 @@ export interface PublicContent {
   achievements: AchievementEntry[];
   placements: PlacementEntry[];
   alumni: AlumniEntry[];
+  activities: ActivityCard[];
+  programs: ProgramEntry[];
+  labs: LabEntry[];
 }
 
 export async function listPublic<K extends EntityName>(
@@ -245,6 +267,30 @@ export async function listPublic<K extends EntityName>(
         order: order(r),
       })) as PublicContent[K];
     }
+    case "activities":
+      return results.map((r) => ({
+        title: str(r.title),
+        description: str(r.description),
+        icon: str(r.icon),
+        image: str(r.image),
+        order: order(r),
+      })) as PublicContent[K];
+    case "programs":
+      return results.map((r) => ({
+        name: str(r.name),
+        degree: str(r.degree),
+        duration: str(r.duration),
+        intake: str(r.intake),
+        description: str(r.description),
+        order: order(r),
+      })) as PublicContent[K];
+    case "labs":
+      return results.map((r) => ({
+        name: str(r.name),
+        description: str(r.description),
+        image: str(r.image),
+        order: order(r),
+      })) as PublicContent[K];
   }
   return [] as unknown as PublicContent[K];
 }
@@ -260,38 +306,62 @@ export async function readSettings(db: D1Database): Promise<Record<string, strin
   return out;
 }
 
-/** body: { key: value } for some known keys; an empty value removes the key. */
+export type SaveSettingsResult =
+  | { ok: true; changed: string[]; previous: Record<string, string> }
+  | { ok: false; status: 400 | 403; errors: FieldErrors };
+
+/**
+ * body: { key: value } for some known keys. An empty value removes the key (the page then shows its
+ * built-in text), except for KEEP_EMPTY_SETTINGS, where an empty value is stored to hide that item.
+ * Keys in ADMIN_ONLY_SETTINGS are refused (403) unless `role` is admin.
+ */
 export async function saveSettings(
   db: D1Database,
   body: unknown,
   actor: string,
-): Promise<{ ok: true; changed: string[] } | { ok: false; errors: FieldErrors }> {
+  role: Role,
+): Promise<SaveSettingsResult> {
   if (!body || typeof body !== "object" || Array.isArray(body))
-    return { ok: false, errors: { _: "The request body must be a JSON object." } };
+    return { ok: false, status: 400, errors: { _: "The request body must be a JSON object." } };
   const errors: FieldErrors = {};
   const clean: Record<string, string> = {};
+  let forbidden = false;
   for (const [key, raw] of Object.entries(body as Record<string, unknown>)) {
     if (!SETTING_KEYS[key]) errors[key] = "is not a known setting";
-    else if (typeof raw !== "string") errors[key] = "must be text";
+    else if (ADMIN_ONLY_SETTINGS.has(key) && role !== "admin") {
+      errors[key] = "can only be changed by an admin";
+      forbidden = true;
+    } else if (typeof raw !== "string") errors[key] = "must be text";
     else {
-      const value = cleanText(raw);
+      const value = cleanText(raw, SETTING_KEYS[key] === "longtext");
+      const max = settingMax(key);
       const problem = value ? settingProblem(key, value) : "";
-      if (value.length > 500) errors[key] = "must be at most 500 characters";
+      if (value.length > max) errors[key] = `must be at most ${max} characters`;
       else if (problem) errors[key] = problem;
-      else clean[key] = value;
+      else clean[key] = value ? settingValue(key, value) : "";
     }
   }
-  if (Object.keys(errors).length) return { ok: false, errors };
-  const current = await readSettings(db);
-  const changed = Object.keys(clean).filter((k) => (current[k] ?? "") !== clean[k]);
+  if (Object.keys(errors).length) return { ok: false, status: forbidden ? 403 : 400, errors };
+  const { results } = await db.prepare(SETTINGS_SQL.all).all<Row>();
+  const stored = new Map(results.map((r) => [str(r.key), str(r.value)]));
+  const previous = Object.fromEntries([...stored].filter(([k]) => SETTING_KEYS[k])) as Record<
+    string,
+    string
+  >;
+  // An empty KEEP_EMPTY value is a change only if the key was not already stored empty.
+  const isChange = (k: string) =>
+    clean[k] === "" && KEEP_EMPTY_SETTINGS.has(k)
+      ? stored.get(k) !== ""
+      : (stored.get(k) ?? "") !== clean[k];
+  const changed = Object.keys(clean).filter(isChange);
   const at = nowIso();
   const statements = changed.map((k) =>
-    clean[k]
+    clean[k] || KEEP_EMPTY_SETTINGS.has(k)
       ? db.prepare(SETTINGS_SQL.upsert).bind(k, clean[k], at, actor)
       : db.prepare(SETTINGS_SQL.remove).bind(k),
   );
   if (statements.length) await db.batch(statements);
-  return { ok: true, changed };
+  return { ok: true, changed, previous };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -408,7 +478,16 @@ export type AuditEntity = EntityName | "settings" | "admins" | "media" | "submis
 
 /** Entities whose content is public anyway, so a name/title/key is a harmless label. */
 // "media": cleanup counts only ("3 deleted"); "papers": never labelled.
-const LABELLED = new Set<AuditEntity>(["team", "achievements", "placements", "settings", "media"]);
+const LABELLED = new Set<AuditEntity>([
+  "team",
+  "achievements",
+  "placements",
+  "activities",
+  "programs",
+  "labs",
+  "settings",
+  "media",
+]);
 
 export async function writeAudit(
   db: D1Database,

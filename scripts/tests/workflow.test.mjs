@@ -79,6 +79,7 @@ test("wrangler is never downloaded at run time (devDependency, npx --no-install)
   assert.equal(lock.packages["node_modules/wrangler"].version, "4.166.0");
   const scripts = [
     "bootstrap-admins",
+    "seed-page-content",
     "upload-worker-secrets",
     "backup-d1",
     "local-d1",
@@ -200,10 +201,11 @@ test(
       /d1 migrations apply DB --remote/.test(String(s.with?.command ?? "")),
     );
     const bootstrap = find((s) => String(s.run ?? "").includes("scripts/bootstrap-admins.mjs"));
+    const pageSeed = find((s) => String(s.run ?? "").includes("scripts/seed-page-content.mjs"));
     const deploy = find((s) => s.with?.command === "deploy");
     const secrets = find((s) => String(s.run ?? "").includes("scripts/upload-worker-secrets.mjs"));
     const upload = steps[secrets];
-    const order = [tests, features, build, check, migrate, bootstrap, deploy, secrets];
+    const order = [tests, features, build, check, migrate, bootstrap, pageSeed, deploy, secrets];
     assert.ok(
       order.every((i) => i >= 0),
       String(order),
@@ -213,7 +215,7 @@ test(
       [...order].sort((a, b) => a - b),
     );
     assert.equal(steps[features].run.trim(), "node scripts/check-features.mjs");
-    for (const i of [migrate, bootstrap])
+    for (const i of [migrate, bootstrap, pageSeed])
       assert.equal(steps[i].if, "steps.features.outputs.d1 == 'true'");
     assert.equal(
       upload.if,
@@ -231,6 +233,7 @@ test(
     assert.match(steps[migrate].with.command, /--config \.output\/server\/wrangler\.json/);
     // Secret values reach scripts only through env, never pasted into a shell command.
     assert.equal(steps[bootstrap].run.trim(), "node scripts/bootstrap-admins.mjs");
+    assert.equal(steps[pageSeed].run.trim(), "node scripts/seed-page-content.mjs");
     assert.equal(steps[secrets].run.trim(), "node scripts/upload-worker-secrets.mjs");
     assert.match(steps[bootstrap].env.ADMIN_BOOTSTRAP_EMAILS, /secrets\.ADMIN_BOOTSTRAP_EMAILS/);
     for (const k of ["TURNSTILE_SECRET_KEY", "SUBMISSION_SALT"]) {

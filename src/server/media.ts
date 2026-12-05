@@ -1,13 +1,23 @@
 /**
- * Photos uploaded in the dashboard. The browser shrinks them to WebP (max 600 px) before upload; the server
- * still checks the real file type from its first bytes, the size, and stores it in R2 under a random name.
- * Public pages load them from /media/<name>, served by the Worker with a 7-day cache.
+ * Photos uploaded in the dashboard. The browser shrinks them to WebP (max 600 px; the home page background
+ * max 1600 px) before upload; the server still checks the real file type from its first bytes, the size,
+ * and stores it in R2 under a random name. Public pages load them from /media/<name>.
+ *
+ * Size limits: 300 KB for every photo, except the home page background (`hero_image`), which may be 400 KB.
+ * An upload says which it is for (?profile=hero); the limit is checked again when the photo is saved into
+ * a field, so a 400 KB "hero" upload cannot end up as a team photo.
  */
 import { MEDIA_PATH } from "../../scripts/lib/validate.mjs";
 import { newId, photoReferences } from "./db.ts";
 import type { AdminEnv, D1Database, R2Bucket } from "./env.ts";
 
 export const MAX_UPLOAD_BYTES = 300 * 1024;
+export const MAX_HERO_UPLOAD_BYTES = 400 * 1024;
+
+export type UploadProfile = "photo" | "hero";
+export const uploadLimit = (profile: UploadProfile) =>
+  profile === "hero" ? MAX_HERO_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
 
 const TYPES = {
   "image/jpeg": "jpg",
@@ -49,6 +59,7 @@ export async function storeUpload(
   env: AdminEnv,
   declaredType: string,
   bytes: Uint8Array,
+  profile: UploadProfile = "photo",
 ): Promise<UploadResult> {
   if (!hasMedia(env))
     return { ok: false, status: 503, error: "Photo storage (R2) is not set up on this site yet." };
@@ -56,8 +67,9 @@ export async function storeUpload(
   if (!(declared in TYPES))
     return { ok: false, status: 415, error: "Only JPEG, PNG or WebP images." };
   if (bytes.byteLength === 0) return { ok: false, status: 400, error: "The file is empty." };
-  if (bytes.byteLength > MAX_UPLOAD_BYTES)
-    return { ok: false, status: 413, error: "The photo is larger than 300 KB." };
+  const limit = uploadLimit(profile);
+  if (bytes.byteLength > limit)
+    return { ok: false, status: 413, error: `The photo is larger than ${kb(limit)}.` };
   const sniffed = sniffImage(bytes);
   if (!sniffed || sniffed !== declared)
     return { ok: false, status: 415, error: "The file is not a JPEG, PNG or WebP image." };
@@ -144,4 +156,21 @@ export async function deletePhotoIfUnused(
   const key = mediaKey(path);
   if (!key || !hasMedia(env)) return;
   if ((await photoReferences(env.DB, path)) === 0) await removeMedia(env, [key], origin);
+}
+
+/**
+ * "" when an uploaded photo (/media/...) is within `maxBytes`, or a message. Links that are not uploads
+ * (https, Drive, people/...) and a site without R2 are not checked here.
+ */
+export async function photoSizeProblem(
+  env: AdminEnv,
+  path: unknown,
+  maxBytes: number,
+): Promise<string> {
+  if (typeof path !== "string") return "";
+  const key = mediaKey(path);
+  if (!key || !hasMedia(env)) return "";
+  const object = await env.MEDIA.head(key);
+  if (!object) return "is not an uploaded photo on this site";
+  return object.size > maxBytes ? `is larger than ${kb(maxBytes)}: upload it again here` : "";
 }

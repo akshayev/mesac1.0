@@ -46,6 +46,7 @@ export interface R2Bucket {
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
   get(key: string): Promise<R2ObjectBody | null>;
+  head(key: string): Promise<{ key: string; size: number } | null>;
   delete(keys: string | string[]): Promise<void>;
 }
 

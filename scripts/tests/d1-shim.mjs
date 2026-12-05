@@ -127,6 +127,10 @@ export class R2Shim {
       arrayBuffer: async () => o.bytes.buffer.slice(0),
     };
   }
+  async head(key) {
+    const o = this.objects.get(key);
+    return o ? { key, size: o.bytes.length, uploaded: o.uploaded } : null;
+  }
   async delete(keys) {
     for (const key of Array.isArray(keys) ? keys : [keys]) this.objects.delete(key);
   }
