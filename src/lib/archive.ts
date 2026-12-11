@@ -1,5 +1,17 @@
 import type { ArchiveDocument, ArchiveDocumentType } from "@/types";
 import { getSettings } from "@/data/site";
+import { driveDownloadUrl, drivePreviewUrl, driveViewUrl } from "@/lib/archive-links";
+
+export {
+  documentActions,
+  downloadFileName,
+  isInAppBrowser,
+  nextViewer,
+  viewerOrder,
+  type DocumentActions,
+  type DownloadAction,
+  type ViewerKind,
+} from "@/lib/archive-links";
 
 export const DOCUMENT_TYPE_LABELS: Record<ArchiveDocumentType, string> = {
   question_paper: "Question Paper",
@@ -44,27 +56,22 @@ export const DRIVE_ROOT_URL =
   "https://drive.google.com/drive/folders/1O_Q5coUAKKpSu3Egmz5YOu9MzdPxyiR6";
 export const DRIVE_QUOTA_NOTE =
   "If Drive says too many downloads, use Open in Drive → Make a copy.";
-
-function withResourceKey(url: string, doc: ArchiveDocument): string {
-  if (!doc.resourceKey) return url;
-  const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}resourcekey=${encodeURIComponent(doc.resourceKey)}`;
-}
+export const RESTRICTED_NOTE =
+  "The owner turned off downloads for this file. You can still read it in Drive.";
+export const UNAVAILABLE_NOTE = "This file isn't shared properly right now.";
 
 /** Drive's embeddable viewer. Load it only after the user asks for it. */
 export function getPreviewUrl(doc: ArchiveDocument): string {
-  return withResourceKey(`https://drive.google.com/file/d/${doc.driveFileId}/preview`, doc);
+  return drivePreviewUrl(doc);
 }
 
 /** Mirrored copy when the build downloaded it, otherwise Drive's direct-download URL. */
 export function getDownloadUrl(doc: ArchiveDocument): string {
-  if (doc.localUrl) return doc.localUrl;
-  return withResourceKey(`https://drive.google.com/uc?export=download&id=${doc.driveFileId}`, doc);
+  return doc.localUrl || driveDownloadUrl(doc);
 }
 
 export function getDriveViewUrl(doc: ArchiveDocument): string {
-  if (doc.driveViewUrl) return doc.driveViewUrl;
-  return withResourceKey(`https://drive.google.com/file/d/${doc.driveFileId}/view`, doc);
+  return driveViewUrl(doc);
 }
 
 /** Google Form (VITE_REPORT_FORM_URL) with the doc prefilled, or a prefilled email. */

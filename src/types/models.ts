@@ -352,6 +352,8 @@ export interface ArchiveDocument {
   localUrl?: string; // "/files/<id>.pdf" when mirrored at build time
   driveViewUrl?: string; // override; defaults to drive.google.com/file/d/<id>/view
   resourceKey?: string; // Drive resource key for older link-shared files
+  downloadRestricted?: boolean; // the owner turned on "copyRequiresWriterPermission": no download, never mirrored
+  unavailable?: boolean; // Drive answered 404 / notFound / insufficientFilePermissions at the last crawl
 }
 
 export interface ArchiveSubject {
