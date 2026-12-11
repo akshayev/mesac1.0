@@ -6,7 +6,8 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".output", ".vinxi"] },
+  // public/pdfjs: PDF.js files copied from node_modules at build time (scripts/copy-pdfjs-assets.mjs).
+  { ignores: ["dist", ".output", ".vinxi", "public/pdfjs"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

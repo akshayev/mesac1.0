@@ -13,3 +13,4 @@ src/data/subjects.json
 data
 .output
 scripts/fixtures
+public/pdfjs
