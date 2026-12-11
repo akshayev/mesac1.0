@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Linkedin } from "lucide-react";
 import { InstagramIcon } from "@/components/InstagramIcon";
+import { useSettings } from "@/data/site";
 
 export function Footer() {
+  const settings = useSettings();
   return (
     <footer className="relative overflow-hidden bg-black text-white/80 border-t border-white/10 transition-colors">
       {/* BACKGROUND ACCENTS — FULL BLACK WITH AMBER ACCENT */}
@@ -25,35 +27,39 @@ export function Footer() {
               title="School of Engineering, Cochin University of Science and Technology (CUSAT)"
             >
               <img
-                src="/cusat-crest.png"
-                alt="Cochin University of Science and Technology (CUSAT) Official Emblem"
+                src="/cusat-crest.webp"
+                alt="Cochin University of Science and Technology (CUSAT) emblem"
                 className="h-full w-full object-contain drop-shadow-sm"
               />
             </a>
 
             {/* INSTAGRAM LOGO */}
-            <a
-              href="https://www.instagram.com/mesa_cusat?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
-              target="_blank"
-              rel="noreferrer"
-              aria-label="MESAC CUSAT Instagram Profile"
-              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] shadow-lg shadow-rose-950/40 transition-transform duration-200 hover:scale-110"
-              title="MESAC Instagram"
-            >
-              <InstagramIcon className="h-6 w-6 text-white" />
-            </a>
+            {settings.instagramUrl && (
+              <a
+                href={settings.instagramUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="MESAC CUSAT Instagram Profile"
+                className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] shadow-lg shadow-rose-950/40 transition-transform duration-200 hover:scale-110"
+                title="MESAC Instagram"
+              >
+                <InstagramIcon className="h-6 w-6 text-white" />
+              </a>
+            )}
 
             {/* LINKEDIN LOGO */}
-            <a
-              href="https://www.linkedin.com/company/mesa-cusat"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="MESAC CUSAT LinkedIn Organization Page"
-              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0077b5] shadow-lg shadow-sky-950/40 transition-transform duration-200 hover:scale-110"
-              title="MESAC LinkedIn"
-            >
-              <Linkedin className="h-6 w-6 text-white" />
-            </a>
+            {settings.linkedinUrl && (
+              <a
+                href={settings.linkedinUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="MESAC CUSAT LinkedIn Organization Page"
+                className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0077b5] shadow-lg shadow-sky-950/40 transition-transform duration-200 hover:scale-110"
+                title="MESAC LinkedIn"
+              >
+                <Linkedin className="h-6 w-6 text-white" />
+              </a>
+            )}
           </div>
 
           {/* RIGHT COLUMN: RESTORED ORIGINAL FOOTER INFO (WITHOUT COCHIN ADDRESS / DIVIDER) */}
@@ -65,27 +71,43 @@ export function Footer() {
               Division of Mechanical Engineering, CUSAT
             </div>
             <div className="flex flex-wrap items-center justify-center md:justify-end gap-2.5 pt-1 text-[11px] text-white/60">
-              <Link to="/about" className="hover:text-amber-400 transition">
+              <Link
+                to="/about"
+                className="inline-flex min-h-[24px] items-center px-1 hover:text-amber-400 transition"
+              >
                 About
               </Link>
               <span>·</span>
-              <Link to="/contact" className="hover:text-amber-400 transition">
+              <Link
+                to="/contact"
+                className="inline-flex min-h-[24px] items-center px-1 hover:text-amber-400 transition"
+              >
                 Contact
               </Link>
               <span>·</span>
               <Link
-                to="/about-mesac"
-                className="hover:text-white uppercase font-bold text-amber-400"
+                to="/archive"
+                className="inline-flex min-h-[24px] items-center px-1 hover:text-amber-400 transition"
               >
-                DISCLAIMER
+                Archive
               </Link>
               <span>·</span>
-              <Link to="/privacy" className="hover:text-amber-400 transition">
+              <Link
+                to="/alumni"
+                className="inline-flex min-h-[24px] items-center px-1 hover:text-amber-400 transition"
+              >
+                Alumni
+              </Link>
+              <span>·</span>
+              <Link
+                to="/privacy"
+                className="inline-flex min-h-[24px] items-center px-1 hover:text-amber-400 transition"
+              >
                 Privacy Policy
               </Link>
             </div>
             <div>All rights reserved</div>
-            <div>Designed, Hosted and Maintained by MESAC COMMITTEE</div>
+            {settings.footerText && <div>{settings.footerText}</div>}
           </div>
         </div>
       </div>

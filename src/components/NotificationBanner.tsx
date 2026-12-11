@@ -14,30 +14,17 @@ export interface AnnouncementConfig {
   icon?: string;
 }
 
-// Configuration for active announcement banner. Set `active: true` when a new notification/registration is live.
-const CURRENT_ANNOUNCEMENT: AnnouncementConfig = {
-  active: true,
-  badge: "Announcement",
-  title: "MESAC Committee 2026-27 Announced",
-  message: "Explore upcoming flagship workshops, technical seminars, and student initiatives.",
-  linkText: "View Events & Details",
-  href: "/events",
-  icon: "📣",
-};
-
-export function NotificationBanner({
-  config = CURRENT_ANNOUNCEMENT,
-}: {
-  config?: AnnouncementConfig;
-}) {
+export function NotificationBanner({ config }: { config?: AnnouncementConfig }) {
+  if (!config) return null;
   const isLive = config.active ?? config.enabled ?? false;
   const message = config.description || config.message;
 
-  if (!config || !isLive || (!message && !config.title)) {
+  if (!isLive || (!message && !config.title)) {
     return null;
   }
 
-  const isInternal = config.href && config.href.startsWith("/") && !config.href.startsWith("//");
+  // A path on this site ("/archive"); "//host" and "/\host" would lead to another site.
+  const isInternal = Boolean(config.href && /^\/(?![/\\])/.test(config.href));
 
   const Content = (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-card via-card/95 to-secondary/80 border border-gold/30 p-3 sm:px-5 sm:py-3 shadow-md backdrop-blur-md transition-all hover:border-gold/60">
