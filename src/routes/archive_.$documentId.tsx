@@ -3,29 +3,21 @@ import { Layout } from "@/components/Layout";
 import { EmptyState } from "@/components/EmptyState";
 import { DocumentPreviewViewer } from "@/components/archive/DocumentPreviewViewer";
 import {
+  DownloadButton,
+  DownloadNote,
+  OpenInDriveLink,
+  UnavailableNotice,
+} from "@/components/archive/ArchiveActions";
+import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPE_STYLES,
-  DRIVE_QUOTA_NOTE,
   formatExamSession,
   formatSemester,
-  getDownloadUrl,
-  getDriveViewUrl,
   getReportUrl,
 } from "@/lib/archive";
 import { getDocumentById } from "@/data/archive";
 import type { ArchiveDocument } from "@/types";
-import {
-  ArrowLeft,
-  FileText,
-  Download,
-  Calendar,
-  BookOpen,
-  Building2,
-  Flag,
-  Share2,
-  ExternalLink,
-  Info,
-} from "lucide-react";
+import { ArrowLeft, FileText, Calendar, BookOpen, Building2, Flag, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { pageHead } from "@/lib/seo";
 
@@ -215,25 +207,16 @@ function DocumentDetailPage() {
                 </h3>
 
                 <div className="space-y-3">
-                  <a
-                    href={getDownloadUrl(documentItem)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl gradient-gold text-primary font-bold px-5 py-3 text-sm shadow-md hover:brightness-105 active:scale-95 transition-all min-h-[44px]"
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Download PDF</span>
-                  </a>
+                  {documentItem.unavailable ? (
+                    <UnavailableNotice document={documentItem} reportUrl={reportUrl} compact />
+                  ) : (
+                    <DownloadButton document={documentItem} size="lg" label="Download PDF" />
+                  )}
 
-                  <a
-                    href={getDriveViewUrl(documentItem)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors min-h-[42px]"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-gold" />
-                    <span>Open in Drive</span>
-                  </a>
+                  <OpenInDriveLink
+                    document={documentItem}
+                    className="w-full justify-center rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors min-h-[42px]"
+                  />
 
                   <a
                     href={reportUrl}
@@ -246,10 +229,9 @@ function DocumentDetailPage() {
                   </a>
                 </div>
 
-                <p className="mt-4 pt-4 border-t border-border/80 flex items-start gap-2 text-[11px] text-muted-foreground leading-relaxed">
-                  <Info className="h-3.5 w-3.5 text-gold shrink-0 mt-px" aria-hidden="true" />
-                  <span>{DRIVE_QUOTA_NOTE}</span>
-                </p>
+                <div className="mt-4 pt-4 border-t border-border/80 text-[11px] text-muted-foreground leading-relaxed empty:hidden">
+                  <DownloadNote document={documentItem} />
+                </div>
               </div>
 
               {/* DETAILS */}
