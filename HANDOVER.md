@@ -84,7 +84,56 @@ The Drive file id is the long code in the file's share link. Any field from the 
 
 ### Download quota
 
-Google limits how often one file can be downloaded. If a visitor sees "too many downloads", the site already tells them to use **Open in Drive → Make a copy**. Small PDFs (under 20 MB) are also copied to the website at build time, so most downloads do not touch Drive at all.
+Google limits how often one file can be downloaded. If a visitor sees "too many downloads", the site already tells them to use **Open in Drive → Make a copy**. Every visible PDF up to **24 MiB** is also copied to the website at build time (Cloudflare's limit per file is 25 MiB; the size is checked in exact bytes). Those copies open in the site's own viewer and download from the site, so most visitors never touch Drive at all.
+
+### How papers open on the site
+
+- **The site has its own copy** (most PDFs): "Load preview" opens the paper right on the page (no Google sign-in). Download saves it with a readable name, e.g. `Thermal Engineering - November 2021 - S5 (2019 scheme).pdf`. If the built-in viewer fails or takes more than 15 seconds, Drive's viewer is shown instead, and after that a plain "Open PDF" link.
+- **Drive only** (over 24 MiB, or the copy failed): Drive's viewer loads after the tap. Open in Drive · Download · Report are always visible. After 8 seconds, "Preview not loading?" gives three steps.
+- **Downloads turned off by the owner** (Drive's "Viewers can't download"): the file is never copied, and Download is disabled with the reason. Open in Drive still works.
+- **Not shared properly** (Drive answered 404, notFound or insufficientFilePermissions at the last build): the paper is still listed, but it shows "This file isn't shared properly right now" with Report and Open in Drive instead of Preview/Download. Fix the sharing (below) and refresh the site.
+- In Instagram, Facebook, WhatsApp, LINE or Snapchat's built-in browser, a one-line tip suggests opening the page in Chrome or Safari.
+
+### Access check and deploy thresholds
+
+Every real build checks each visible file. `data/drive-report.md` → **Access health** lists, for visible files only (path and Drive id), the files that are unavailable, could not be downloaded (with a plain reason), are over the size cap, have downloads turned off, or are missing metadata.
+
+| Situation                                  | Without `DEPLOY`                           | With `DEPLOY=1` (the deploy workflow)                               |
+| ------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------- |
+| Up to 25% of visible files unavailable     | warning                                    | warning, deploy continues                                           |
+| More than 25% of visible files unavailable | warning                                    | **build fails**, message points to `data/drive-report.md`           |
+| No visible file could be reached at all    | warning                                    | **build fails** (usually a wrong key, or the whole folder unshared) |
+| Quota exceeded, Drive busy (5xx)           | listed as "retry tomorrow" / "retry later" | never marks a file, never fails the deploy by itself                |
+
+The limits live in `scripts/lib/drive-health.mjs` (`MAX_UNAVAILABLE_SHARE`).
+
+### Troubleshooting papers
+
+| What a student sees                                          | Likely cause                                                                                                              | What to do                                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| "This file isn't shared properly right now"                  | The file (or its folder) is not "Anyone with the link: Viewer", or it was moved out of the shared folder                  | In Drive: Share → General access → Anyone with the link → Viewer. Then Refresh papers (section 5).                                      |
+| Drive's preview is blank or says "You need access"           | Phone is signed in to several Google accounts, or a private/incognito window blocks Drive's cookies, or an in-app browser | Use the steps in "Preview not loading?": open in a new tab; sign in with the CUSAT-mail account or use Chrome/Safari; download instead. |
+| "Too many users have viewed or downloaded this file"         | Drive's daily download quota for that file                                                                                | Open in Drive → Make a copy, or try tomorrow. Files up to 24 MiB avoid this once the site has copied them.                              |
+| Download button is grey: "Downloads turned off by the owner" | The owner ticked "Viewers and commenters can't download"                                                                  | If that was not intended, the owner unticks it in Drive's share settings (gear icon).                                                   |
+| Built-in viewer shows "Our viewer couldn't open this file"   | The copy is damaged or uses something PDF.js cannot draw                                                                  | Drive's viewer is used automatically. Report the file so it can be re-uploaded.                                                         |
+| Paper missing from the site                                  | Wrong folder or name, or hidden on purpose                                                                                | Check `data/drive-report.md` (Unparsed, Unmatched subject, Hidden) and section 2.                                                       |
+| Build failed: "… are not shared properly (limit 25%)"        | Many files lost their sharing (for example a folder was moved)                                                            | Open the report, fix sharing on the listed files or their folder, run the workflow again.                                               |
+| Build failed: "none of the … visible files could be reached" | The API key is wrong or restricted, or the root folder is not shared                                                      | Check the `GOOGLE_API_KEY` secret and the root folder's sharing.                                                                        |
+
+### Test the papers like a student
+
+Do this after every change to sharing, and before the launch. Pick one paper the site has copied (the document page says "Opens right here") and one larger Drive-only paper, if any.
+
+| Setup                                                                            | Do                                                   | You should see                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phone, **not signed in** to Google (private tab or a browser without an account) | Open a paper's page, tap Load preview, then Download | Own copy: pages appear with "Page 1 / N", and Download saves `<Subject> - <Month Year> - S<n> (<scheme>).pdf`. Drive-only: Drive's viewer, or "Preview not loading?" after 8 s with working links. |
+| Phone signed in to **two Google accounts**                                       | Same                                                 | Own copy: unaffected. Drive-only: if Drive's viewer is blank, step 1 of the helper (new tab) opens it.                                                                                             |
+| **Incognito / private** window on a laptop                                       | Same, plus Expand and the arrow keys                 | Full-screen viewer; ←/→ change page, + / − zoom, Esc closes.                                                                                                                                       |
+| **Instagram or WhatsApp** in-app browser (send yourself the link)                | Open it, tap Load preview                            | The tip "Papers open best in Chrome or Safari" at the top of the preview. Own copy still opens.                                                                                                    |
+| **Slow data** (Chrome DevTools → Network → Slow 3G, or real 2G/3G)               | Tap Load preview                                     | "Opening the paper…" then pages. If it takes over 15 s, Drive's viewer appears with a note. No blank box, no dead button.                                                                          |
+| **College Wi-Fi**                                                                | Open three different papers                          | Same as above. If Drive is blocked on that network, own copies still open and download, and Drive-only papers show the helper after 8 s.                                                           |
+
+For an unavailable paper (listed in the report), check that the page shows the message, **Report it** and **Try Open in Drive**, and no Preview or Download.
 
 ---
 
@@ -201,6 +250,8 @@ npm run dev              # http://localhost:3000
 npm run build            # full production build (also runs the data steps)
 npm run preview          # serve that build like Cloudflare does: http://localhost:8787
 npm run test:data        # parser, Sheet reader, workflow checks, and the Drive/Sheet code against a mock Google
+npm run test:e2e         # builds with sample data and checks the paper viewer in a phone-sized browser
+                         # (needs Chromium: Playwright's, or set CHROME_PATH; see scripts/e2e/archive.e2e.mjs)
 ```
 
 Without any keys the site builds with **sample data** (names like "SAMPLE Student A"). That is fine for development but must never be published; the deploy check (below) refuses it.
