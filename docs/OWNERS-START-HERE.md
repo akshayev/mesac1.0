@@ -220,8 +220,10 @@ written in the code, plus three lists (About: activity cards; Department: progra
   stay in the code because they must match what the site really does.
 - **Map:** in Google Maps choose Share → Embed a map, and copy only the `https://www.google.com/maps/embed?...` address
   from the code it shows. Any other link is refused.
-- **Home page background photo:** resized in your browser to at most 1600 px and 400 KB. All other photos: 600 px,
-  300 KB.
+- **Committee group photo** (Home section; it is the home page background and the About page header):
+  **Replace photo** resizes it in your browser to at most 1600 px WebP and 400 KB, and the old upload is deleted;
+  **Remove photo (use the built-in one)** goes back to the bundled photo. Add a short description (who is in it)
+  for screen readers. All other photos: 600 px, 300 KB.
 
 ### B11. Going back to Sheet mode
 
