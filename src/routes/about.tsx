@@ -24,9 +24,8 @@ import {
 import { Paragraphs, splitParagraphs } from "@/components/Paragraphs";
 import { loadActivities, usePageText } from "@/data/site";
 import { pageHead } from "@/lib/seo";
+import { groupPhoto } from "@/lib/group-photo";
 import type { ActivityCard } from "@/types";
-
-const ABOUT_HERO_BG = "/images/home/hero.webp";
 
 /** Activity card icons (the values of ACTIVITY_ICONS in src/shared/entities.ts). */
 const ICONS: Record<string, LucideIcon> = {
@@ -63,11 +62,17 @@ export function AboutPage({ activities }: { activities: ActivityCard[] }) {
   const patronPhoto = text("patron_photo");
   const patronName = text("patron_name");
   const patronMessage = text("patron_message");
+  // The committee group photo (same setting as the home page background).
+  const photo = groupPhoto({
+    hero_image: text("hero_image"),
+    hero_image_alt: text("hero_image_alt"),
+  });
   return (
     <Layout>
       <PageHero
         variant="team"
-        bgImage={ABOUT_HERO_BG}
+        bgImage={photo.src}
+        bgAlt={photo.alt}
         eyebrow="Registered Student Association Since 2005"
         title={
           <>

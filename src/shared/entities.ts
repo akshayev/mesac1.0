@@ -269,14 +269,14 @@ export const SETTING_LABELS: Record<string, SettingLabel> = {
     help: `${BUILT_IN} (School of Engineering · CUSAT)`,
   },
   hero_image: {
-    label: "Background image",
+    label: "Committee group photo",
     group: "home",
-    help: "Wide photo, resized to at most 1600 px (400 KB). Empty: the built-in photo is shown.",
+    help: "Shown behind the home page headline and at the top of the About page. Wide photo, resized in your browser to at most 1600 px WebP (400 KB). Removed: the built-in group photo is shown.",
   },
   hero_image_alt: {
-    label: "Background image description (alt text)",
+    label: "Group photo description (alt text)",
     group: "home",
-    help: "Describe the photo for screen readers. Empty: the photo is treated as decoration.",
+    help: "Who is in the photo, for screen readers (plain text). Empty: the photo is treated as decoration.",
   },
   hero_cta1_label: {
     label: "Button 1 text",

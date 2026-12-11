@@ -2,9 +2,12 @@
  * Photo picker: shrinks the chosen image in the browser and uploads it. Normal photos: max 600 px, at most
  * 300 KB. The home page background (profile "hero"): max 1600 px, at most 400 KB; the server accepts the
  * larger size only for that setting. A link (https, Google Drive, people/name.webp) can also be typed.
+ * With `builtIn` (the committee group photo), the field shows a wide preview of what the pages show (the
+ * chosen photo, or the built-in one) and says "Replace photo" / "Remove photo (use the built-in one)".
  */
 import { useRef, useState } from "react";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { photoUrl } from "../../../scripts/lib/validate.mjs";
 import { api, errorText } from "./api";
 import { BTN, INPUT } from "./ui";
 
@@ -46,6 +49,7 @@ export function PhotoField({
   uploads,
   describedBy,
   profile = "photo",
+  builtIn,
 }: {
   id: string;
   name: string;
@@ -54,6 +58,8 @@ export function PhotoField({
   uploads: boolean;
   describedBy?: string;
   profile?: PhotoProfile;
+  /** The image the site shows when this field is empty (enables the wide preview). */
+  builtIn?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -76,14 +82,34 @@ export function PhotoField({
     }
   }
 
+  const shown = builtIn ? photoUrl(value) || builtIn : "";
   return (
     <div className="space-y-2">
+      {builtIn && (
+        <figure className="space-y-1">
+          <img
+            src={shown}
+            alt=""
+            className="aspect-[5/2] w-full rounded-2xl border border-border/80 object-cover"
+            data-testid={`${id}-preview`}
+          />
+          <figcaption className="text-[11px] text-muted-foreground">
+            {value && photoUrl(value) === ""
+              ? "This link is not a usable image; the built-in photo is shown until it is fixed."
+              : value
+                ? "Preview of your photo (save to publish it)."
+                : "The built-in group photo is shown."}
+          </figcaption>
+        </figure>
+      )}
       <div className="flex items-center gap-3">
-        <PersonAvatar
-          name={name || "?"}
-          photo={value}
-          className="h-16 w-16 shrink-0 rounded-2xl border border-border/80"
-        />
+        {!builtIn && (
+          <PersonAvatar
+            name={name || "?"}
+            photo={value}
+            className="h-16 w-16 shrink-0 rounded-2xl border border-border/80"
+          />
+        )}
         <div className="flex flex-wrap gap-2">
           {uploads ? (
             <>
@@ -99,7 +125,7 @@ export function PhotoField({
                 htmlFor={`${id}-file`}
                 className={`${BTN} cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-gold`}
               >
-                {busy ? "Uploading…" : "Choose photo"}
+                {busy ? "Uploading…" : builtIn ? "Replace photo" : "Choose photo"}
               </label>
             </>
           ) : (
@@ -110,7 +136,7 @@ export function PhotoField({
           )}
           {value && (
             <button type="button" className={BTN} onClick={() => onChange("")}>
-              Remove
+              {builtIn ? "Remove photo (use the built-in one)" : "Remove"}
             </button>
           )}
         </div>

@@ -8,6 +8,7 @@ export function PageHero({
   subtitle,
   children,
   bgImage,
+  bgAlt = "",
   variant = "default",
 }: {
   eyebrow?: string;
@@ -15,6 +16,8 @@ export function PageHero({
   subtitle?: string;
   children?: ReactNode;
   bgImage?: string;
+  /** Plain-text description of the background photo; empty = decoration (screen readers skip it). */
+  bgAlt?: string;
   variant?: GearVariant;
 }) {
   return (
@@ -23,7 +26,7 @@ export function PageHero({
         <div className="absolute inset-0 z-0">
           <img
             src={bgImage}
-            alt="Hero Background"
+            alt={bgAlt}
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover object-center opacity-30"
           />

@@ -9,8 +9,7 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { loadTeam, usePageText, useSettings } from "@/data/site";
 import { FileText, Download, ArrowRight, Sparkles, BookOpen, Layers } from "lucide-react";
 import { pageHead } from "@/lib/seo";
-
-const BUILT_IN_HERO = "/images/home/hero.webp";
+import { groupPhoto } from "@/lib/group-photo";
 
 /** A hero button: a page on this site (/archive) as a router link, a full https:// link as a normal one. */
 function HeroButton({
@@ -122,7 +121,10 @@ function Index() {
 
   const settings = useSettings();
   const text = usePageText();
-  const heroImage = text("hero_image") || BUILT_IN_HERO;
+  const photo = groupPhoto({
+    hero_image: text("hero_image"),
+    hero_image_alt: text("hero_image_alt"),
+  });
   const cta1 = { label: text("hero_cta1_label"), href: text("hero_cta1_link") || "/archive" };
   const cta2 = { label: text("hero_cta2_label"), href: text("hero_cta2_link") || "/team" };
   // First three people in the sheet's order (the sheet's `order` column decides who is shown).
@@ -137,8 +139,8 @@ function Index() {
       >
         <div ref={bgRef} className="absolute inset-0 will-change-transform">
           <img
-            src={heroImage}
-            alt={text("hero_image_alt")}
+            src={photo.src}
+            alt={photo.alt}
             width={1278}
             height={516}
             fetchPriority="high"

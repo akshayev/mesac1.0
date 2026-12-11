@@ -19,6 +19,7 @@ import { ContentSection } from "./ContentSection";
 import { PAGE_SECTIONS, type PageSectionId } from "./context";
 import { CleanupCard, RefreshCard } from "./MaintenanceCards";
 import { PhotoField } from "./PhotoField";
+import { BUILT_IN_GROUP_PHOTO } from "@/lib/group-photo";
 import { BTN_PRIMARY, CARD, Field, INPUT, Notice } from "./ui";
 
 const HINT: Record<SettingKind, string | undefined> = {
@@ -134,6 +135,7 @@ function SettingsForm({ me, group }: { me: Me; group: SettingGroup }) {
           uploads={me.uploads}
           describedBy={describedBy}
           profile={key === "hero_image" ? "hero" : "photo"}
+          builtIn={key === "hero_image" ? BUILT_IN_GROUP_PHOTO : undefined}
         />
       );
     const common = {

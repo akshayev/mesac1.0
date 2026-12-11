@@ -7,6 +7,7 @@ import { handleServerRoute } from "../../src/server/routes.ts";
 import { createAdmin } from "../../src/server/db.ts";
 import { getPublicContent, invalidatePublicCache, CACHE_MS } from "../../src/server/public-data.ts";
 import { SNAPSHOTS } from "../../src/server/snapshots.ts";
+import { BUILT_IN_GROUP_PHOTO, groupPhoto } from "../../src/lib/group-photo.ts";
 
 const ORIGIN = "https://mesac.example.org";
 const access = await makeAccess();
@@ -538,6 +539,53 @@ test("photos: 1-hour cache, served from the edge cache when present, purged when
     assert.equal((await handleServerRoute(new Request(`${ORIGIN}${second}`), env)).status, 404);
   } finally {
     delete globalThis.caches;
+  }
+});
+
+test("group photo (hero_image): replace removes the old upload and its cache, remove goes back to the built-in photo", async () => {
+  const cache = cacheShim();
+  globalThis.caches = { default: cache };
+  try {
+    const { call, env } = await site();
+    const first = (await upload(call, webp(200 * 1024), "hero")).data.path;
+    assert.equal(
+      (await call("PUT", "/admin/api/settings", { body: { hero_image: first } })).status,
+      200,
+    );
+    await handleServerRoute(new Request(`${ORIGIN}${first}`), env); // now in the edge cache
+    assert.ok(cache.store.has(`${ORIGIN}${first}`));
+
+    // Alt text is required by nothing, stored as plain text, and never interpreted.
+    const alt = '<b>Committee</b> 2026 & "faculty"';
+    await call("PUT", "/admin/api/settings", { body: { hero_image_alt: alt } });
+
+    invalidatePublicCache();
+    let settings = await getPublicContent("settings", env);
+    assert.deepEqual(groupPhoto(settings), { src: first, alt, builtIn: false });
+
+    // Replace: the old file leaves R2 and the edge cache.
+    const second = (await upload(call, webp(100), "hero")).data.path;
+    await call("PUT", "/admin/api/settings", { body: { hero_image: second } });
+    assert.equal(env.MEDIA.objects.has(first.slice(7)), false, "old photo deleted from R2");
+    assert.equal(cache.store.has(`${ORIGIN}${first}`), false, "old photo purged from the cache");
+
+    // Remove: the setting is empty and the pages fall back to the built-in photo.
+    await call("PUT", "/admin/api/settings", { body: { hero_image: "" } });
+    assert.equal(env.MEDIA.objects.has(second.slice(7)), false);
+    invalidatePublicCache();
+    settings = await getPublicContent("settings", env);
+    assert.equal(settings.hero_image ?? "", "");
+    assert.deepEqual(groupPhoto(settings), { src: BUILT_IN_GROUP_PHOTO, alt, builtIn: true });
+
+    // A link that is not an image is refused, and the photo stays as it was.
+    const bad = await call("PUT", "/admin/api/settings", {
+      body: { hero_image: "javascript:alert(1)" },
+    });
+    assert.equal(bad.status, 400);
+    assert.match(bad.data.errors.hero_image, /image/);
+  } finally {
+    delete globalThis.caches;
+    invalidatePublicCache();
   }
 });
 
