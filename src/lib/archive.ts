@@ -55,9 +55,7 @@ export const DOCUMENT_TYPE_STYLES: Record<
 export const DRIVE_ROOT_URL =
   "https://drive.google.com/drive/folders/1O_Q5coUAKKpSu3Egmz5YOu9MzdPxyiR6";
 export const DRIVE_QUOTA_NOTE =
-  "If Drive says too many downloads, use Open in Drive → Make a copy.";
-export const RESTRICTED_NOTE =
-  "The owner turned off downloads for this file. You can still read it in Drive.";
+  "If Drive says too many downloads, use Open in Drive → Make a copy (or try again tomorrow).";
 export const UNAVAILABLE_NOTE = "This file isn't shared properly right now.";
 
 /** Drive's embeddable viewer. Load it only after the user asks for it. */
