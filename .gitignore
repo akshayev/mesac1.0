@@ -46,3 +46,6 @@ public/files/
 # Generated at build time from SITE_URL (npm run seo)
 public/sitemap.xml
 public/robots.txt
+
+# PDF viewer fonts and decoders, copied from node_modules at build time (scripts/copy-pdfjs-assets.mjs)
+public/pdfjs/

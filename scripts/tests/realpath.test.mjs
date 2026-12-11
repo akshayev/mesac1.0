@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { IDS, RESOURCE_KEYS, startMockGoogle } from "./mock-google.mjs";
+import { BODY_SIZES, IDS, RESOURCE_KEYS, startMockGoogle } from "./mock-google.mjs";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const KEY = `test-key-${randomBytes(6).toString("hex")}`;
@@ -133,6 +133,14 @@ test("drive: full crawl, retries, resource keys, skipped types, mirror and no ke
         IDS.quota,
         IDS.thermalNov2021,
         IDS.thermalJan2023,
+        IDS.restricted,
+        IDS.notShared,
+        IDS.noPermission,
+        IDS.serverError,
+        IDS.exactCap,
+        IDS.overCap,
+        IDS.liar,
+        IDS.noMeta,
       ].sort(),
     );
     const pages = mock.requests.filter(
@@ -143,6 +151,8 @@ test("drive: full crawl, retries, resource keys, skipped types, mirror and no ke
       assert.match(q.query.q, /^'[A-Za-z0-9_-]+' in parents and trashed = false$/);
       assert.equal(q.query.pageSize, "1000");
       assert.match(q.query.fields, /^nextPageToken,files\(.*\bresourceKey\b.*\)$/);
+      assert.match(q.query.fields, /\bcopyRequiresWriterPermission\b/);
+      assert.ok(!/capabilities/.test(q.query.fields), "capabilities are never requested");
     }
     assert.equal(pages[0].query.pageToken, undefined);
     assert.deepEqual(
@@ -193,6 +203,7 @@ test("drive: full crawl, retries, resource keys, skipped types, mirror and no ke
     assert.equal(byId[IDS.quota].localUrl, undefined);
     assert.equal(byId[IDS.thermalJan2023].localUrl, undefined);
     assert.ok(!mock.state.downloads.has(IDS.thermalJan2023), "25 MB file must not be downloaded");
+    assert.equal(mock.state.probes.get(IDS.thermalJan2023), 1, "25 MB file is checked with 1 byte");
     assert.match(r.out, /downloadQuotaExceeded/);
 
     // Hidden kinds (Data Book, GATE study material) are not published, not downloaded, not in
@@ -209,7 +220,10 @@ test("drive: full crawl, retries, resource keys, skipped types, mirror and no ke
     assert.match(report, /\| reference \| 1 \|/);
     assert.match(report, /\| gate_material \| 1 \|/);
     const published = readdirSync(join(root, "public/files")).sort();
-    assert.deepEqual(published, [`${IDS.keyed}.pdf`, `${IDS.thermalNov2021}.pdf`].sort());
+    assert.deepEqual(
+      published,
+      [`${IDS.keyed}.pdf`, `${IDS.thermalNov2021}.pdf`, `${IDS.exactCap}.pdf`].sort(),
+    );
     assert.ok(!published.includes("STALEfile000001.pdf"), "stale mirrored copies are removed");
 
     // The API key never ends up in a file or in the log.
@@ -245,6 +259,175 @@ test("drive: mirror only downloads new or changed files", async () => {
         .length,
       1,
     );
+  } finally {
+    await mock.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("drive: access health (24 MiB cap in exact bytes, restricted, unavailable, quota, 5xx, metadata)", async () => {
+  const mock = await startMockGoogle({ apiKey: KEY });
+  const root = makeRoot();
+  try {
+    const r = await run("drive-index.mjs", root, driveEnv(mock));
+    assert.equal(r.code, 0, r.out);
+    const docs = readJson(root, "src/data/generated/archive.json");
+    const byId = Object.fromEntries(docs.map((d) => [d.driveFileId, d]));
+    const snap = readJson(root, "data/drive-files.json");
+    const file = (id) => snap.files.find((f) => f.id === id);
+
+    // Exactly 24 MiB is copied; 24 MiB + 1 (listed) is never downloaded; a file that turns out to be
+    // 24 MiB + 1 is downloaded but refused and not published.
+    assert.equal(byId[IDS.exactCap].localUrl, `/files/${IDS.exactCap}.pdf`);
+    assert.equal(
+      statSync(join(root, `public/files/${IDS.exactCap}.pdf`)).size,
+      BODY_SIZES[IDS.exactCap],
+    );
+    assert.ok(!mock.state.downloads.has(IDS.overCap));
+    assert.equal(mock.state.probes.get(IDS.overCap), 1);
+    assert.equal(byId[IDS.overCap].localUrl, undefined);
+    assert.equal(mock.state.downloads.get(IDS.liar), 1);
+    assert.equal(byId[IDS.liar].localUrl, undefined);
+    assert.ok(!existsSync(join(root, `public/files/${IDS.liar}.pdf`)));
+    assert.ok(!existsSync(join(root, `.cache/files/${IDS.liar}-20250101000000000.pdf`)));
+
+    // copyRequiresWriterPermission: kept in the snapshot, Download turned off, never downloaded or copied.
+    assert.equal(file(IDS.restricted).copyRequiresWriterPermission, true);
+    assert.equal(byId[IDS.restricted].downloadRestricted, true);
+    assert.equal(byId[IDS.restricted].unavailable, undefined);
+    assert.ok(!mock.state.downloads.has(IDS.restricted));
+    assert.equal(byId[IDS.restricted].localUrl, undefined);
+
+    // Marking: only 404 / notFound / insufficientFilePermissions make a file unavailable.
+    assert.equal(byId[IDS.notShared].unavailable, true);
+    assert.equal(byId[IDS.noPermission].unavailable, true);
+    assert.deepEqual(file(IDS.notShared).access, { status: 404, reason: "notFound" });
+    assert.deepEqual(file(IDS.noPermission).access, {
+      status: 403,
+      reason: "insufficientFilePermissions",
+    });
+    for (const id of [IDS.quota, IDS.serverError, IDS.restricted, IDS.thermalNov2021]) {
+      assert.equal(byId[id].unavailable, undefined, id);
+    }
+    assert.deepEqual(file(IDS.quota).access, { status: 403, reason: "downloadQuotaExceeded" });
+    assert.deepEqual(file(IDS.serverError).access, { status: 500, reason: "backendError" });
+
+    // Without DEPLOY: 2 of 12 unavailable -> a warning, not a failure.
+    assert.match(r.out, /warning: 2 visible file\(s\) are not shared properly/);
+
+    // The report: plain-language reasons, paths and ids of visible files, counts.
+    const report = read(root, "data/drive-report.md");
+    assert.match(report, /"unavailable": 2/);
+    assert.match(report, new RegExp(`${IDS.notShared}\` \\| 404 \\| not shared publicly`));
+    assert.match(report, new RegExp(`${IDS.noPermission}\` \\| 403 \\| not shared publicly`));
+    assert.match(report, new RegExp(`${IDS.quota}\` \\| 403 \\| quota exceeded, retry tomorrow`));
+    assert.match(
+      report,
+      new RegExp(`${IDS.serverError}\` \\| 500 \\| Drive was busy, retry later`),
+    );
+    assert.match(report, new RegExp(`## Download restricted by owner[^#]*${IDS.restricted}`));
+    assert.match(
+      report,
+      new RegExp(
+        `## Over the size cap[^#]*${IDS.overCap}[^#]*${IDS.liar}|## Over the size cap[^#]*${IDS.liar}[^#]*${IDS.overCap}`,
+      ),
+    );
+    assert.match(report, new RegExp(`## Over the size cap[^#]*${IDS.thermalJan2023}`));
+    assert.ok(!new RegExp(`## Over the size cap[^#]*${IDS.exactCap}`).test(report));
+    assert.match(
+      report,
+      new RegExp(`## Missing metadata[^#]*${IDS.noMeta}\` \\| size, modifiedTime`),
+    );
+    assert.match(report, /Checked this run: 12 visible, \d+ reachable, 2 unavailable/);
+    assert.ok(!report.includes(KEY));
+
+    // A build without credentials reuses the snapshot and keeps the same flags.
+    const again = await run("drive-index.mjs", root, {});
+    assert.equal(again.code, 0, again.out);
+    const docs2 = readJson(root, "src/data/generated/archive.json");
+    assert.equal(docs2.filter((d) => d.unavailable).length, 2);
+    assert.equal(docs2.find((d) => d.driveFileId === IDS.restricted).downloadRestricted, true);
+  } finally {
+    await mock.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("drive: a file that is shared again loses its unavailable flag and is copied", async () => {
+  const mock = await startMockGoogle({ apiKey: KEY, unshare: [IDS.thermalNov2021] });
+  const root = makeRoot();
+  try {
+    assert.equal((await run("drive-index.mjs", root, driveEnv(mock))).code, 0);
+    let doc = readJson(root, "src/data/generated/archive.json").find(
+      (d) => d.driveFileId === IDS.thermalNov2021,
+    );
+    assert.equal(doc.unavailable, true);
+    assert.equal(doc.localUrl, undefined);
+    await mock.close();
+
+    const mock2 = await startMockGoogle({ apiKey: KEY });
+    try {
+      assert.equal((await run("drive-index.mjs", root, driveEnv(mock2))).code, 0);
+      doc = readJson(root, "src/data/generated/archive.json").find(
+        (d) => d.driveFileId === IDS.thermalNov2021,
+      );
+      assert.equal(doc.unavailable, undefined);
+      assert.equal(doc.localUrl, `/files/${IDS.thermalNov2021}.pdf`);
+    } finally {
+      await mock2.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("drive thresholds: DEPLOY=1 with 2 of 12 unavailable (17%) warns and continues", async () => {
+  const mock = await startMockGoogle({ apiKey: KEY });
+  const root = makeRoot();
+  try {
+    const r = await run("drive-index.mjs", root, driveEnv(mock, { DEPLOY: "1" }));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /warning: 2 visible file\(s\) are not shared properly/);
+  } finally {
+    await mock.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("drive thresholds: more than 25% unavailable fails under DEPLOY=1, warns without it", async () => {
+  // 2 built-in + 2 more = 4 of 12 (33%).
+  const unshare = [IDS.thermalNov2021, IDS.keyed];
+  for (const deploy of [true, false]) {
+    const mock = await startMockGoogle({ apiKey: KEY, unshare });
+    const root = makeRoot();
+    try {
+      const r = await run("drive-index.mjs", root, driveEnv(mock, deploy ? { DEPLOY: "1" } : {}));
+      const msg =
+        /4 of 12 visible files \(33%\) are not shared properly \(limit 25%\)\. See data\/drive-report\.md/;
+      assert.match(r.out, msg);
+      assert.equal(r.code, deploy ? 1 : 0, r.out);
+      // The report is written either way, so the failure can be diagnosed.
+      assert.match(read(root, "data/drive-report.md"), /"unavailable": 4/);
+    } finally {
+      await mock.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("drive thresholds: zero reachable files fails under DEPLOY=1 even though quota marks nothing", async () => {
+  const mock = await startMockGoogle({ apiKey: KEY, allQuota: true });
+  const root = makeRoot();
+  try {
+    const r = await run("drive-index.mjs", root, driveEnv(mock, { DEPLOY: "1" }));
+    assert.equal(r.code, 1, r.out);
+    assert.match(
+      r.out,
+      /none of the 12 visible files could be reached in Drive\. See data\/drive-report\.md/,
+    );
+    const docs = readJson(root, "src/data/generated/archive.json");
+    // Every download answered "quota exceeded", and quota never marks a file unavailable.
+    assert.equal(docs.filter((d) => d.unavailable).length, 0);
   } finally {
     await mock.close();
     rmSync(root, { recursive: true, force: true });
@@ -321,7 +504,7 @@ test("drive guard: shrinking below half of the previous crawl fails unless allow
   const mock = await startMockGoogle({ apiKey: KEY });
   const root = makeRoot();
   try {
-    const before = seedDriveSnapshot(root, 20); // the mock has 6 files
+    const before = seedDriveSnapshot(root, 30); // the mock has 14 files
     const r = await run("drive-index.mjs", root, driveEnv(mock));
     assert.equal(r.code, 1);
     assert.match(r.out, /less than half/);
@@ -329,7 +512,7 @@ test("drive guard: shrinking below half of the previous crawl fails unless allow
 
     const ok = await run("drive-index.mjs", root, driveEnv(mock, { ARCHIVE_ALLOW_SHRINK: "1" }));
     assert.equal(ok.code, 0, ok.out);
-    assert.equal(readJson(root, "data/drive-files.json").files.length, 6);
+    assert.equal(readJson(root, "data/drive-files.json").files.length, 14);
   } finally {
     await mock.close();
     rmSync(root, { recursive: true, force: true });

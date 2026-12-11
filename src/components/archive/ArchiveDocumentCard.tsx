@@ -1,25 +1,31 @@
 import { Link } from "@tanstack/react-router";
 import type { ArchiveDocument } from "@/types";
-import { FileText, Download, Eye, Calendar, BookOpen, Layers, Users } from "lucide-react";
+import { FileText, Eye, Calendar, BookOpen, Layers, Users } from "lucide-react";
 import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPE_STYLES,
+  documentActions,
   formatExamSession,
   formatSemester,
-  getDownloadUrl,
 } from "@/lib/archive";
+import { DownloadButton, UnavailableNotice } from "./ArchiveActions";
+import { PreviewDialog } from "./PreviewSurface";
+import { usePreviewMode } from "./usePreviewMode";
 
 export interface ArchiveDocumentCardProps {
   document: ArchiveDocument;
-  onPreviewClick?: (doc: ArchiveDocument) => void;
   className?: string;
 }
 
-export function ArchiveDocumentCard({
-  document,
-  onPreviewClick,
-  className = "",
-}: ArchiveDocumentCardProps) {
+/**
+ * One paper in the archive list. Files the site has its own copy of get "Preview" (opens the built-in
+ * viewer full-screen); others link to their page, which has Drive's viewer and help. Files Drive refuses
+ * show a notice with Report and Open in Drive instead of buttons that would not work.
+ */
+export function ArchiveDocumentCard({ document, className = "" }: ArchiveDocumentCardProps) {
+  const actions = documentActions(document);
+  const preview = usePreviewMode(document);
+  const canPreviewHere = actions.state === "ok" && Boolean(document.localUrl);
   const typeStyle = DOCUMENT_TYPE_STYLES[document.type] || DOCUMENT_TYPE_STYLES.question_paper;
   const typeLabel = DOCUMENT_TYPE_LABELS[document.type] || document.type.replace("_", " ");
 
@@ -100,29 +106,46 @@ export function ArchiveDocumentCard({
         </div>
       </div>
 
-      {/* BOTTOM ACTION BUTTONS */}
-      <div className="mt-5 pt-4 border-t border-border/80 flex items-center justify-between gap-2">
-        <Link
-          to="/archive/$documentId"
-          params={{ documentId: document.id }}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary/80 px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors min-h-[40px] cursor-pointer"
-        >
-          <Eye className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-          <span>View Details</span>
-        </Link>
-
-        <a
-          href={getDownloadUrl(document)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-xl gradient-gold text-primary font-bold px-3.5 py-2 text-xs shadow-sm hover:brightness-105 active:scale-95 transition-all min-h-[40px] cursor-pointer"
-          title="Download PDF"
-          aria-label={`Download ${document.title}`}
-        >
-          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Download</span>
-        </a>
+      {/* BOTTOM ACTIONS (only ones that work for this file) */}
+      <div className="mt-5 pt-4 border-t border-border/80">
+        {actions.state === "unavailable" ? (
+          <UnavailableNotice document={document} compact />
+        ) : (
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            {canPreviewHere ? (
+              <button
+                type="button"
+                onClick={preview.start}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary/80 px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors min-h-[40px] cursor-pointer"
+                aria-label={`Preview ${document.title}`}
+              >
+                <Eye className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+                <span>Preview</span>
+              </button>
+            ) : (
+              <Link
+                to="/archive/$documentId"
+                params={{ documentId: document.id }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary/80 px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors min-h-[40px] cursor-pointer"
+              >
+                <Eye className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+                <span>View Details</span>
+              </Link>
+            )}
+            <DownloadButton document={document} size="sm" />
+          </div>
+        )}
       </div>
+
+      {preview.mode && (
+        <PreviewDialog
+          document={document}
+          mode={preview.mode}
+          fellBack={preview.fellBack}
+          onFail={preview.fail}
+          onClose={preview.close}
+        />
+      )}
     </article>
   );
 }
