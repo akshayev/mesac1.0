@@ -139,6 +139,8 @@ the site key is public. Turnstile has a free plan.
   its own inline hydration scripts; `src/server.ts` creates a nonce for every page, passes it to the router in an
   internal header it always overwrites (`x-mesac-csp-nonce`), and the router hands it to TanStack
   (`router.options.ssr.nonce`). `frame-src` allows Drive previews, the Google Map and Turnstile;
+  `worker-src 'self' blob:` and `img-src … blob:` let the paper viewer (PDF.js, worker served from `/assets`, run
+  with `useWasm: false`, so no `'wasm-unsafe-eval'`) work while `connect-src` stays `'self'`;
   `frame-ancestors 'self'`, `object-src 'none'`, `base-uri`/`form-action 'self'`. Static files get the same policy
   (without a nonce) from `public/_headers`. HSTS (`max-age=15552000`) is sent on https only.
   Emergency switch: the GitHub variable `CSP_MODE=off` removes the CSP header from pages.

@@ -13,10 +13,14 @@ export const CSP_DIRECTIVES = {
     "https://www.google.com",
     "https://challenges.cloudflare.com",
   ],
-  "img-src": ["'self'", "data:", "https:"],
+  // blob: for images the PDF viewer may create while drawing a page.
+  "img-src": ["'self'", "data:", "blob:", "https:"],
   "style-src": ["'self'", "'unsafe-inline'"],
   "font-src": ["'self'"],
+  // The PDF viewer fetches /files/*.pdf, its fonts and decoders from this site only.
   "connect-src": ["'self'"],
+  // PDF.js runs its worker from /assets (same origin); blob: is PDF.js's fallback way to start it.
+  "worker-src": ["'self'", "blob:"],
   "frame-ancestors": ["'self'"],
   "base-uri": ["'self'"],
   "form-action": ["'self'"],

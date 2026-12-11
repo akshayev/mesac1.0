@@ -191,7 +191,14 @@ async function run(base) {
     // 1. Archive list: own copy gets Preview (built-in viewer in a dialog); unavailable shows the notice.
     {
       const { page, check, url, context } = await newPage(browser, base);
-      await page.goto(url("/archive"));
+      const response = await page.goto(url("/archive"));
+      // Where the site has a Content-Security-Policy (scripts/lib/csp.mjs), it must really be sent, so "zero
+      // violations" below means something.
+      const policy = (await response.allHeaders())["content-security-policy"] ?? "";
+      if (existsSync(join(ROOT, "scripts/lib/csp.mjs"))) {
+        assert.match(policy, /worker-src 'self' blob:/, "page is served without the CSP");
+      }
+      console.log(`  csp ${policy ? "sent" : "not used on this branch"}`);
       await page
         .getByRole("button", { name: /^Preview Thermal Engineering · November 2021/ })
         .click();

@@ -40,16 +40,17 @@ test("the root shell has exactly one inline script of its own, the hashed theme 
   assert.equal(others, 0, "the error page has no script");
 });
 
-test("policy: the agreed directives, plus the Maps frame and the nonce on pages", () => {
+test("policy: the agreed directives, plus the Maps frame, the PDF viewer worker and the nonce on pages", () => {
   const p = buildCsp({ themeHash: "sha256-abc", nonce: "n0nce" });
   for (const part of [
     "default-src 'self'",
     "script-src 'self' https://challenges.cloudflare.com 'sha256-abc' 'nonce-n0nce'",
     "frame-src https://drive.google.com https://www.google.com https://challenges.cloudflare.com",
-    "img-src 'self' data: https:",
+    "img-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "connect-src 'self'",
+    "worker-src 'self' blob:",
     "frame-ancestors 'self'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -57,7 +58,9 @@ test("policy: the agreed directives, plus the Maps frame and the nonce on pages"
   ])
     assert.ok(p.includes(part), part);
   assert.doesNotMatch(p, /unsafe-eval|'unsafe-inline'[^;]*script|\*/);
-  assert.equal(Object.keys(CSP_DIRECTIVES).length, 11);
+  assert.equal(Object.keys(CSP_DIRECTIVES).length, 12);
+  // The PDF viewer runs without WebAssembly (useWasm: false), so no 'wasm-unsafe-eval'.
+  assert.doesNotMatch(p, /wasm-unsafe-eval/);
   assert.doesNotMatch(buildCsp({ withScriptSrc: false }), /script-src/);
 });
 
