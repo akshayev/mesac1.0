@@ -15,6 +15,16 @@
 //   - any folder still fails after retries (never publish a partial archive)
 //   - DEPLOY=1 but no Google credentials (a deploy must always use a fresh crawl)
 //
+// Mirror and access health (key mode): every visible PDF up to 24 MiB (exact bytes; Cloudflare's limit per
+// file is 25 MiB) is copied to public/files/<id>.pdf so the site can show and serve it itself. Files with
+// copyRequiresWriterPermission (owner turned off downloads) are never copied. Every other visible file is
+// probed with a 1-byte Range request. Problems are listed in data/drive-report.md (visible files only).
+// A file is marked `unavailable` only when Drive answers 404 / notFound / insufficientFilePermissions;
+// quota and 5xx errors never mark a file. Thresholds (scripts/lib/drive-health.mjs):
+//   - DEPLOY=1 and more than 25% of visible files unavailable  -> the run fails
+//   - DEPLOY=1 and zero visible files reachable                -> the run fails
+//   - otherwise (or without DEPLOY) the same conditions only print a warning
+//
 // Overrides for tests: MESAC_PROJECT_ROOT (read/write somewhere else), DRIVE_API_BASE (mock server),
 // RETRY_BASE_MS (shorter backoff).
 
@@ -31,7 +41,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDocument, clean, isMesacOwner, maskEmail } from "./lib/parse.mjs";
+import { buildDocument, clean, formatBytes, isMesacOwner, maskEmail } from "./lib/parse.mjs";
+import { classifyAccess, evaluateHealth, MAX_UNAVAILABLE_SHARE } from "./lib/drive-health.mjs";
 
 const ROOT = process.env.MESAC_PROJECT_ROOT
   ? resolve(process.env.MESAC_PROJECT_ROOT)
@@ -49,11 +60,13 @@ const P = {
   cache: join(ROOT, ".cache/files"),
 };
 
-const MIRROR_MAX_BYTES = 20 * 1024 * 1024;
+/** Largest file copied to the site: 24 MiB, compared in exact bytes (Cloudflare's limit is 25 MiB). */
+const MIRROR_MAX_BYTES = 24 * 1024 * 1024;
 const CONCURRENCY = 4;
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
-const FIELDS = "id,name,mimeType,size,modifiedTime,owners(emailAddress),resourceKey,parents";
+const FIELDS =
+  "id,name,mimeType,size,modifiedTime,owners(emailAddress),resourceKey,parents,copyRequiresWriterPermission";
 
 if (existsSync(P.env)) process.loadEnvFile(P.env);
 
@@ -140,7 +153,12 @@ async function fetchWithRetry(url, headers, label, attempts = 6) {
     try {
       res = await fetch(url, { headers });
     } catch (err) {
-      if (i >= attempts - 1) throw new Error(`${label}: network error (${err.code ?? err.name})`);
+      if (i >= attempts - 1) {
+        throw Object.assign(new Error(`${label}: network error (${err.code ?? err.name})`), {
+          status: 0,
+          reason: "network",
+        });
+      }
       await sleep(2 ** i * RETRY_BASE_MS + Math.random() * (RETRY_BASE_MS * 0.6));
       continue;
     }
@@ -152,7 +170,10 @@ async function fetchWithRetry(url, headers, label, attempts = 6) {
       (res.status === 403 && /rateLimitExceeded|userRateLimitExceeded|backendError/i.test(body));
     if (!rateLimited || i >= attempts - 1) {
       const reason = /"reason":\s*"([^"]+)"/.exec(body)?.[1] ?? "";
-      throw new Error(`${label}: HTTP ${res.status} ${reason}`.trim());
+      throw Object.assign(new Error(`${label}: HTTP ${res.status} ${reason}`.trim()), {
+        status: res.status,
+        reason,
+      });
     }
     const wait = 2 ** i * RETRY_BASE_MS + Math.random() * (RETRY_BASE_MS * 0.6);
     console.warn(`  ${label}: HTTP ${res.status}, retrying in ${Math.round(wait)} ms`);
@@ -218,6 +239,7 @@ async function crawl() {
             owner: owner && !isMesacOwner(owner) ? maskEmail(owner) : null,
             ownerKnown: Boolean(owner),
             ...(f.resourceKey ? { resourceKey: f.resourceKey } : {}),
+            ...(f.copyRequiresWriterPermission ? { copyRequiresWriterPermission: true } : {}),
           });
         }
       }
@@ -232,19 +254,41 @@ async function crawl() {
 // Mirror (key mode only)
 // ---------------------------------------------------------------------------
 
+const isPdfFile = (f) => f.mimeType === "application/pdf" || /\.pdf$/i.test(f.path.at(-1));
+/** Copied to the site: a PDF of known size up to the cap whose owner allows downloads. */
+const mirrorable = (f) =>
+  isPdfFile(f) && !f.copyRequiresWriterPermission && f.size > 0 && f.size <= MIRROR_MAX_BYTES;
+
+/**
+ * Copies every mirrorable visible PDF to public/files and probes every other visible file with a 1-byte
+ * Range request. Returns one result per document: { id, reachable, mirrored, problem?, tooBig? }.
+ */
 async function mirror(docs, filesById) {
   mkdirSync(P.cache, { recursive: true });
   mkdirSync(P.publicFiles, { recursive: true });
-  const candidates = docs.filter((d) => {
-    const f = filesById.get(d.driveFileId);
-    const isPdf = f.mimeType === "application/pdf" || /\.pdf$/i.test(f.path.at(-1));
-    return isPdf && f.size > 0 && f.size < MIRROR_MAX_BYTES;
-  });
   let fetched = 0;
   let reused = 0;
   let failed = 0;
-  await mapLimit(candidates, CONCURRENCY, async (d) => {
+  let probed = 0;
+  const results = await mapLimit(docs, CONCURRENCY, async (d) => {
     const f = filesById.get(d.driveFileId);
+    const result = { id: f.id, reachable: false, mirrored: false };
+    if (!mirrorable(f)) {
+      try {
+        const res = await fetchWithRetry(
+          apiUrl(`files/${f.id}`, { alt: "media", supportsAllDrives: "true" }),
+          { ...(await authHeaders([f])), Range: "bytes=0-0" },
+          `check ${d.sourcePath}`,
+          3,
+        );
+        await res.arrayBuffer().catch(() => null);
+        result.reachable = true;
+      } catch (err) {
+        result.problem = { status: err.status ?? 0, reason: err.reason ?? "" };
+      }
+      probed++;
+      return result;
+    }
     const stamp = String(f.modifiedTime ?? "").replace(/[^0-9]/g, "") || "0";
     const cacheName = `${f.id}-${stamp}.pdf`;
     const cached = join(P.cache, cacheName);
@@ -257,8 +301,17 @@ async function mirror(docs, filesById) {
           `download ${d.sourcePath}`,
         );
         const body = Buffer.from(await res.arrayBuffer());
-        if (body.length === 0 || body.length >= MIRROR_MAX_BYTES) {
-          throw new Error(`download ${d.sourcePath}: unexpected size ${body.length} bytes`);
+        if (body.length > MIRROR_MAX_BYTES) {
+          // Drive's listed size was wrong: never publish a file over the cap.
+          result.reachable = true;
+          result.tooBig = body.length;
+          throw new Error(`download ${d.sourcePath}: ${body.length} bytes is over the cap`);
+        }
+        if (body.length === 0) {
+          throw Object.assign(new Error(`download ${d.sourcePath}: empty file`), {
+            status: 200,
+            reason: "empty",
+          });
         }
         const tmp = `${cached}.part`;
         writeFileSync(tmp, body);
@@ -275,13 +328,23 @@ async function mirror(docs, filesById) {
       if (!existsSync(target) || statSync(target).size !== statSync(cached).size) {
         copyFileSync(cached, target);
       }
+      result.reachable = true;
+      result.mirrored = true;
     } catch (err) {
       failed++;
+      if (!result.tooBig) result.problem = { status: err.status ?? 0, reason: err.reason ?? "" };
       console.warn(`  mirror failed: ${err.message}`);
     }
+    return result;
   });
-  // Remove copies of files that are no longer published (deleted, renamed away or now hidden).
-  const keep = new Set(candidates.map((d) => `${d.driveFileId}.pdf`));
+  // Keep only copies of visible files that are mirrorable and not unavailable (deleted, renamed away,
+  // now hidden, now restricted or no longer shared files are removed).
+  const keep = new Set(
+    results
+      .filter((r) => mirrorable(filesById.get(r.id)) && !r.tooBig)
+      .filter((r) => !(r.problem && classifyAccess(r.problem.status, r.problem.reason).unavailable))
+      .map((r) => `${r.id}.pdf`),
+  );
   let pruned = 0;
   for (const name of readdirSync(P.publicFiles)) {
     if (name.endsWith(".pdf") && !keep.has(name)) {
@@ -290,8 +353,23 @@ async function mirror(docs, filesById) {
     }
   }
   console.log(
-    `  mirror: ${fetched} downloaded, ${reused} cached, ${failed} failed (of ${candidates.length}), ${pruned} removed`,
+    `  mirror: ${fetched} downloaded, ${reused} cached, ${failed} failed, ${probed} checked without copying (of ${docs.length} visible), ${pruned} removed`,
   );
+  return results;
+}
+
+/** Writes this run's findings onto the snapshot files, so builds without a key show the same state. */
+function applyAccess(snapshot, results) {
+  const byId = new Map(results.map((r) => [r.id, r]));
+  for (const f of snapshot.files) {
+    delete f.access;
+    delete f.unavailable;
+    const r = byId.get(f.id);
+    if (!r?.problem) continue;
+    const c = classifyAccess(r.problem.status, r.problem.reason);
+    f.access = { status: r.problem.status, reason: r.problem.reason || c.kind };
+    if (c.unavailable) f.unavailable = true;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -465,8 +543,10 @@ function countBy(items, key) {
   return [...m.entries()];
 }
 
-function writeReport(snapshot, r) {
+function writeReport(snapshot, r, health) {
   const ownersKnown = snapshot.files.some((f) => f.ownerKnown);
+  const filesById = new Map(snapshot.files.map((f) => [f.id, f]));
+  const fileOf = (d) => filesById.get(d.driveFileId) ?? {};
   const summary = {
     source: snapshot.source,
     generatedAt: snapshot.generatedAt,
@@ -475,6 +555,7 @@ function writeReport(snapshot, r) {
     hidden: r.hidden.length,
     unsorted: r.unsorted.length,
     skippedGoogleTypes: snapshot.skipped.length,
+    unavailable: r.docs.filter((d) => d.unavailable).length,
   };
   const lines = [
     "# Drive archive report",
@@ -551,6 +632,77 @@ function writeReport(snapshot, r) {
     countBy(r.hidden, (d) => d.type),
     ["Kind", "Count"],
   );
+  // Access health: visible files only (their paths and ids are public on the site anyway).
+  lines.push(
+    "## Access health (can students open the files?)",
+    "",
+    `Unavailable means Drive answered 404, notFound or insufficientFilePermissions: the site shows "This file isn't shared properly right now" instead of Preview/Download. Fix the sharing in Drive (Anyone with the link: Viewer). Quota and server errors never mark a file. A deploy (DEPLOY=1) fails when more than ${MAX_UNAVAILABLE_SHARE * 100}% of visible files are unavailable or none can be reached.`,
+    "",
+  );
+  if (health) {
+    lines.push(
+      `Checked this run: ${r.docs.length} visible, ${health.reachable} reachable, ${summary.unavailable} unavailable, ${r.docs.filter((d) => d.localUrl).length} copied to the site.`,
+      "",
+    );
+  } else {
+    lines.push(
+      "Not checked this run (no Google credentials): flags are from the last real crawl.",
+      "",
+    );
+  }
+  const cell = (d) => [`\`${d.sourcePath}\``, `\`${d.driveFileId}\``];
+  table(
+    "Unavailable files (not shared publicly)",
+    r.docs
+      .filter((d) => d.unavailable)
+      .map((d) => [...cell(d), String(fileOf(d).access?.status ?? ""), "not shared publicly"]),
+    ["Path", "Drive id", "HTTP", "Reason"],
+  );
+  table(
+    "Could not be downloaded (other errors; not marked unavailable)",
+    r.docs
+      .filter((d) => !d.unavailable && fileOf(d).access)
+      .map((d) => {
+        const a = fileOf(d).access;
+        return [...cell(d), String(a.status), classifyAccess(a.status, a.reason).label];
+      }),
+    ["Path", "Drive id", "HTTP", "Reason"],
+  );
+  const overCap = new Map(
+    (health?.results ?? []).filter((x) => x.tooBig).map((x) => [x.id, x.tooBig]),
+  );
+  table(
+    `Over the size cap (24 MiB = ${MIRROR_MAX_BYTES} bytes; shown through Drive only)`,
+    r.docs
+      .filter((d) => Number(fileOf(d).size) > MIRROR_MAX_BYTES || overCap.has(d.driveFileId))
+      .map((d) => [
+        ...cell(d),
+        formatBytes(overCap.get(d.driveFileId) ?? fileOf(d).size) || String(fileOf(d).size ?? ""),
+      ]),
+    ["Path", "Drive id", "Size"],
+  );
+  table(
+    "Download restricted by owner (copyRequiresWriterPermission; read in Drive only)",
+    r.docs.filter((d) => d.downloadRestricted).map((d) => cell(d)),
+    ["Path", "Drive id"],
+  );
+  if (snapshot.source === "drive") {
+    table(
+      "Missing metadata (size, type or modified time; not copied to the site)",
+      r.docs
+        .map((d) => {
+          const f = fileOf(d);
+          const missing = [
+            !(Number(f.size) > 0) && "size",
+            !f.mimeType && "mimeType",
+            !f.modifiedTime && "modifiedTime",
+          ].filter(Boolean);
+          return missing.length ? [...cell(d), missing.join(", ")] : null;
+        })
+        .filter(Boolean),
+      ["Path", "Drive id", "Missing"],
+    );
+  }
   table(
     "Skipped Google Docs / shortcuts",
     snapshot.skipped.map((s) => [`\`${s.path}\``, s.mimeType]),
@@ -572,19 +724,35 @@ function writeReport(snapshot, r) {
 
 async function main() {
   const snapshot = await getSnapshot();
-  writeIfChanged(P.snapshot, `${JSON.stringify(snapshot, null, 2)}\n`);
-
+  let health = null;
   if (HAS_CREDENTIALS) {
     const filesById = new Map(snapshot.files.map((f) => [f.id, f]));
-    await mirror(buildArchive(snapshot).docs, filesById);
+    const results = await mirror(buildArchive(snapshot).docs, filesById);
+    applyAccess(snapshot, results);
+    health = { reachable: results.filter((r) => r.reachable).length, results };
   }
+  writeIfChanged(P.snapshot, `${JSON.stringify(snapshot, null, 2)}\n`);
 
   const result = buildArchive(snapshot);
   writeIfChanged(P.out, `${JSON.stringify(result.docs, null, 2)}\n`);
-  const s = writeReport(snapshot, result);
+  const s = writeReport(snapshot, result, health);
   console.log(
-    `data:archive: source=${s.source} visible=${s.visible} hidden=${s.hidden} unsorted=${s.unsorted} -> src/data/generated/archive.json`,
+    `data:archive: source=${s.source} visible=${s.visible} hidden=${s.hidden} unsorted=${s.unsorted} unavailable=${s.unavailable} -> src/data/generated/archive.json`,
   );
+  if (health) {
+    const { problem } = evaluateHealth({
+      visible: s.visible,
+      unavailable: s.unavailable,
+      reachable: health.reachable,
+    });
+    if (problem && DEPLOYING) throw new Error(problem);
+    if (problem) console.warn(`data:archive: warning: ${problem}`);
+    else if (s.unavailable > 0) {
+      console.warn(
+        `data:archive: warning: ${s.unavailable} visible file(s) are not shared properly; see data/drive-report.md`,
+      );
+    }
+  }
 }
 
 main().catch((err) => {

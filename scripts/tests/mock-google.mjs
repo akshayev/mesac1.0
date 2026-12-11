@@ -3,7 +3,7 @@
 //
 // Drive v3 (base URL = `${url}/drive/v3`):
 //   GET /files?q='<folderId>' in parents&key=...      paginated (2 items per page, nextPageToken)
-//   GET /files/<id>?alt=media&key=...                 file bytes
+//   GET /files/<id>?alt=media&key=...                 file bytes (a `Range: bytes=0-0` probe gets 1 byte, 206)
 // Sheets: GET /sheets/<tab>.csv                        configurable status/body per tab
 //
 // Every request is recorded in `requests` so tests can check query strings and headers.
@@ -26,6 +26,21 @@ export const IDS = {
   dataBook: "DBFILE000000001", // hidden kind (reference), must never be downloaded
   gateBook: "GATEbook0000001", // hidden kind (gate_material), must never be downloaded
   thermalFolder: "FOLDERthermal01", // needs its resource key header to list
+  // Folder "Machine Science and Machine Tools/2019 scheme": access-health cases.
+  restricted: "RESTRICTfile0001", // copyRequiresWriterPermission: never copied; probe answers cannotDownloadFile
+  notShared: "NOTSHAREDfile001", // 404 notFound: marked unavailable
+  noPermission: "NOPERMfile000001", // 403 insufficientFilePermissions: marked unavailable
+  serverError: "SRVERRfile000001", // always 500: retried, reported, never marked
+  exactCap: "CAP24file0000001", // exactly 24 MiB (listed and real): copied
+  overCap: "CAP24plus1file01", // 24 MiB + 1 byte listed: never downloaded, probed
+  liar: "LIARfile00000001", // listed as 1000 bytes, really 24 MiB + 1: downloaded, refused, not published
+  noMeta: "NOMETAfile000001", // no size or modifiedTime: not copied, probed, reported
+};
+
+/** Real byte counts the mock sends for big files (the listing may say something else). */
+export const BODY_SIZES = {
+  [IDS.exactCap]: 24 * MB,
+  [IDS.liar]: 24 * MB + 1,
 };
 
 export const RESOURCE_KEYS = {
@@ -53,6 +68,23 @@ function defaultTree() {
     FOLDERpyq5xx01: [
       dir(IDS.thermalFolder, "Thermal Engineering", {
         resourceKey: RESOURCE_KEYS[IDS.thermalFolder],
+      }),
+      dir("FOLDERmsmt00001", "Machine Science and Machine Tools"),
+    ],
+    FOLDERmsmt00001: [dir("FOLDERmsmt20191", "2019 scheme")],
+    FOLDERmsmt20191: [
+      f(IDS.restricted, "Machine Science 2021 Nov (2019 Ad).pdf", {
+        copyRequiresWriterPermission: true,
+      }),
+      f(IDS.notShared, "Machine Science 2022 Sept (2019 Ad).pdf"),
+      f(IDS.noPermission, "Machine Science 2023 Jan (2019 Ad).pdf"),
+      f(IDS.serverError, "Machine Science 2024 June (2019 Ad).pdf"),
+      f(IDS.exactCap, "Machine Science 2025 Nov (2019 Ad).pdf", { size: String(24 * MB) }),
+      f(IDS.overCap, "Machine Science 2020 Nov (2019 Ad).pdf", { size: String(24 * MB + 1) }),
+      f(IDS.liar, "Machine Science 2019 Nov (2019 Ad).pdf", { size: "1000" }),
+      f(IDS.noMeta, "Machine Science 2018 Nov (2019 Ad).pdf", {
+        size: undefined,
+        modifiedTime: undefined,
       }),
     ],
     [IDS.thermalFolder]: [dir("FOLDERscheme201", "2019 scheme")],
@@ -86,6 +118,8 @@ function defaultTree() {
  * options.apiKey     key every Drive request must carry (400 keyInvalid otherwise)
  * options.empty      the root folder is empty
  * options.broken     an extra folder whose listing always returns 500
+ * options.unshare    ids whose download answers 404 notFound (on top of the built-in cases)
+ * options.allQuota   every download answers 403 downloadQuotaExceeded
  */
 export async function startMockGoogle(options = {}) {
   const tree = defaultTree();
@@ -102,7 +136,8 @@ export async function startMockGoogle(options = {}) {
       ["FOLDERsem5xx01", 500],
     ]),
     alwaysFail: new Set(options.broken ? ["FOLDERbroken001"] : []),
-    downloads: new Map(), // id -> count of successful downloads
+    downloads: new Map(), // id -> count of successful full downloads
+    probes: new Map(), // id -> count of 1-byte Range checks
     sheets: {}, // tab -> { status, body, type }
   };
   const requests = [];
@@ -171,9 +206,23 @@ export async function startMockGoogle(options = {}) {
       const id = decodeURIComponent(media[1]);
       const file = findFile(id);
       if (!file || file.mimeType === FOLDER) return driveError(res, 404, "notFound");
-      if (id === IDS.quota) return driveError(res, 403, "downloadQuotaExceeded");
+      if (id === IDS.quota || options.allQuota) {
+        return driveError(res, 403, "downloadQuotaExceeded");
+      }
       if (RESOURCE_KEYS[id] && !hasResourceKey(req, id)) return driveError(res, 404, "notFound");
+      if (id === IDS.notShared || options.unshare?.includes(id)) {
+        return driveError(res, 404, "notFound");
+      }
+      if (id === IDS.noPermission) return driveError(res, 403, "insufficientFilePermissions");
+      if (id === IDS.restricted) return driveError(res, 403, "cannotDownloadFile");
+      if (id === IDS.serverError) return driveError(res, 500, "backendError");
+      if (req.headers.range === "bytes=0-0") {
+        state.probes.set(id, (state.probes.get(id) ?? 0) + 1);
+        res.writeHead(206, { "content-type": PDF, "content-range": "bytes 0-0/*" });
+        return res.end("%");
+      }
       state.downloads.set(id, (state.downloads.get(id) ?? 0) + 1);
+      if (BODY_SIZES[id]) return send(res, 200, Buffer.alloc(BODY_SIZES[id], 0x25), PDF);
       return send(res, 200, `%PDF-1.4\n% mock ${id} ${file.modifiedTime}\n%%EOF\n`, PDF);
     }
 

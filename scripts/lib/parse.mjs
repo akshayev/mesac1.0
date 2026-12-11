@@ -323,6 +323,8 @@ export function buildDocument(file, subjects) {
   };
   if (c.batch) doc.batch = c.batch;
   if (file.resourceKey) doc.resourceKey = file.resourceKey;
+  if (file.copyRequiresWriterPermission) doc.downloadRestricted = true;
+  if (file.unavailable) doc.unavailable = true;
   if (file.modifiedTime) doc.updatedAt = file.modifiedTime;
 
   return { doc, meta };
